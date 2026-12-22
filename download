@@ -1,0 +1,23 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.local
+# Temporary and backup files
+~$*
+*.tmp
+*.bak
+*.swp.bak
+*.sldprt.bak
+*.slddrw.bak
+*.zip
+# OS and development files
+Thumbs.db
+Desktop.ini
+.DS_Store
+__pycache__/
+.venv/
+.vscode/
+# Local logs and backups
+logs/
+backups/
