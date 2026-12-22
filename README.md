@@ -79,4 +79,4 @@ Development environment: SOLIDWORKS Design Professional 2026 SP2.1 on Windows. C
 
 Yunus Emre Özden — Mechanical Design and Engineering Automation
 
-Independent portfolio project. Not affiliated with or endorsed by SOLIDWORKS or Peak Energy.
+Independent portfolio project. Not affiliated with or endorsed by SOLIDWORKS.
