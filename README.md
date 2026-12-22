@@ -22,13 +22,17 @@ The project aims to reduce repetitive engineering work by connecting model gener
 ## Demonstrations
 
 ### Generated part
-![Generated part](screenshots/02_generated_part.webp)
+
+![Generated part](screenshots/02_generated_part.png)
 
 ### Automated drawing
-![Automated drawing](screenshots/03_automatic_dimensioning.webp)
+
+![Automated drawing](screenshots/03_automatic_dimensioning.png)
 
 ### Modular VBA architecture
-![VBA architecture](screenshots/01_core_interface.webp)
+
+![VBA architecture](screenshots/01_core_interface.png)
+
 
 ## Repository structure
 
