@@ -1,0 +1,5 @@
+spec,part_id,outcome,detail,base_length,base_width,thickness,inside_radius,k_factor,flange_length,bend_angle,folded_x,folded_y,folded_z,flat_x,flat_y,flat_z,measured_thickness,measured_radius,measured_k,measured_angle,seconds
+L-001.json,L-001,PASS,Measured geometry matches the spec,10.00000,6.00000,0.06250,0.06250,0.44000,2.00000,90.00000,10.00000,6.00000,2.06250,10.00000,7.95387,0.06250,0.06250,0.06250,0.44000,90.00000,7.22
+L-002.json,L-002,PASS,Measured geometry matches the spec,4.00000,3.00000,0.06000,0.09000,0.42000,2.50000,90.00000,4.00000,3.00000,2.56000,4.00000,5.44096,0.06000,0.06000,0.09000,0.42000,90.00000,5.80
+L-003.json,L-003,BLOCKED,Confirm guessed inputs first: thickness inside_radius,5.00000,3.00000,0.07500,0.07500,0.44000,2.00000,90.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00
+L-004.json,L-004,REJECTED,Input outside the supported range,5.00000,3.00000,0.07500,0.07500,0.90000,2.00000,90.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00

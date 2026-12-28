@@ -1,0 +1,13 @@
+{
+  "part_id": "L-004",
+  "part_type": "l_bracket",
+  "units": "in",
+  "request": "L bracket, 5 x 3 base, 2 in flange, 0.075 thick, K-factor 0.9",
+  "base_length": {"value": 5, "status": "confirmed", "source": "stated in request"},
+  "base_width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "thickness": {"value": 0.075, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.075, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.9, "status": "confirmed", "source": "stated in request"},
+  "flange_length": {"value": 2, "status": "confirmed", "source": "stated in request"},
+  "bend_angle": {"value": 90, "status": "confirmed", "source": "stated in request"}
+}

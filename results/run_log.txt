@@ -1,0 +1,5 @@
+L-001.json | L-001 | PASS | Measured geometry matches the spec
+L-002.json | L-002 | PASS | Measured geometry matches the spec
+L-003.json | L-003 | BLOCKED | Confirm guessed inputs first: thickness inside_radius
+L-004.json | L-004 | REJECTED | Input outside the supported range
+COMPLETE: 4 specs

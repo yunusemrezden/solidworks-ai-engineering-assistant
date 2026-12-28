@@ -1,0 +1,13 @@
+{
+  "part_id": "L-002",
+  "part_type": "l_bracket",
+  "units": "in",
+  "request": "L bracket, 4 x 3 base, 2.5 in flange, 0.060 thick, 0.090 inside radius, 90 degrees",
+  "base_length": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "base_width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "thickness": {"value": 0.06, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.09, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.42, "status": "estimated", "source": "example shop value, verify with press brake data"},
+  "flange_length": {"value": 2.5, "status": "confirmed", "source": "stated in request"},
+  "bend_angle": {"value": 90, "status": "confirmed", "source": "stated in request"}
+}

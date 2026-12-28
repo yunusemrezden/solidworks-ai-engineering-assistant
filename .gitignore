@@ -21,3 +21,7 @@ __pycache__/
 # Local logs and backups
 logs/
 backups/
+
+# Macro runs and local macro files (they store the local path)
+output/
+*.swp
