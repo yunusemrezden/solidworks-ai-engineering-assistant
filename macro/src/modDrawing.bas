@@ -21,7 +21,7 @@ Private mStep As String
 ' with False and never writes Not before an API call.
 
 ' ==========================================
-' FLAT PATTERN DXF (geometry and bend lines)
+' FLAT PATTERN DXF (cut lines and etched bend marks)
 ' ==========================================
 Public Function ExportFlatDxf( _
     ByVal swApp As Object, _
@@ -39,7 +39,394 @@ Public Function ExportFlatDxf( _
 
     If result = False Or Dir$(dxfPath) = "" Then
         ExportFlatDxf = "flat pattern DXF was not written"
+        Exit Function
     End If
+    ExportFlatDxf = EtchBendLines(dxfPath)
+End Function
+
+' SOLIDWORKS writes the bend lines on the cut layer. They
+' are removed, and every UP bend gets short yellow marks on
+' layer ETCH. The holes and bend lines must be where they
+' were calculated, seen from the etched face. If they are
+' mirrored, the sheet is turned over.
+Private Function EtchBendLines(ByVal dxfPath As String) As String
+    Dim v As Variant
+    Dim i As Long
+    Dim k As Long
+    Dim n As Long
+    Dim mark As Long
+    Dim last As Long
+    Dim first As Long
+    Dim units As Double
+    Dim handle As Long
+    Dim handleAt As Long
+    Dim inside As Boolean
+    Dim hasLayer As Boolean
+    Dim kind() As String
+    Dim atItem() As Long
+    Dim bendNo() As Long
+    Dim p() As Double
+    Dim low As Double
+    Dim high As Double
+    Dim result As String
+
+    On Error GoTo Failed
+
+    mStep = "read DXF"
+    v = Split(Replace(ReadDxf(dxfPath), vbCrLf, vbLf), vbLf)
+    last = UBound(v) - 1
+    units = 1#
+    ReDim kind(0 To last)
+    ReDim atItem(0 To last)
+    ReDim p(0 To last, 1 To 4)
+
+    For i = 0 To last - 1 Step 2
+        Select Case Trim$(v(i))
+        Case "9"
+            If v(i + 1) = "$HANDSEED" Then handleAt = i + 3
+            If v(i + 1) = "$INSUNITS" Then
+                If Val(v(i + 3)) = 4 Then units = 25.4
+                If Val(v(i + 3)) = 5 Then units = 2.54
+                If Val(v(i + 3)) = 6 Then units = 0.0254
+            End If
+        Case "2"
+            If i > 0 Then
+                If Trim$(v(i - 1)) = "SECTION" Then
+                    inside = (v(i + 1) = "ENTITIES")
+                ElseIf v(i + 1) = "ETCH" Then
+                    hasLayer = True
+                End If
+            End If
+        Case "0"
+            If inside And v(i + 1) <> "ENDSEC" Then
+                n = n + 1
+                kind(n) = v(i + 1)
+                atItem(n) = i
+                If kind(n) <> "LINE" And kind(n) <> "ARC" And _
+                    kind(n) <> "CIRCLE" Then
+                    EtchBendLines = "unknown DXF item " & kind(n)
+                    Exit Function
+                End If
+            ElseIf inside Then
+                atItem(n + 1) = i
+                inside = False
+            End If
+        Case "10"
+            If inside Then p(n, 1) = Val(v(i + 1)) / units
+        Case "20"
+            If inside Then p(n, 2) = Val(v(i + 1)) / units
+        Case "11"
+            If inside Then p(n, 3) = Val(v(i + 1)) / units
+        Case "21"
+            If inside Then p(n, 4) = Val(v(i + 1)) / units
+        End Select
+    Next i
+
+    If handleAt = 0 Or n = 0 Then
+        EtchBendLines = "flat pattern DXF could not be read"
+        Exit Function
+    End If
+    If Not hasLayer Then
+        EtchBendLines = "the DXF has no ETCH layer"
+        Exit Function
+    End If
+
+    mStep = "find holes and bends in DXF"
+    ReDim bendNo(1 To n)
+    If Not MatchFlat(kind, p, n, bendNo) Then
+        ' Turn the sheet over within the same outline
+        low = 1E+30
+        high = -1E+30
+        For k = 1 To n
+            If kind(k) = "LINE" Then
+                If p(k, 2) < low Then low = p(k, 2)
+                If p(k, 4) < low Then low = p(k, 4)
+                If p(k, 2) > high Then high = p(k, 2)
+                If p(k, 4) > high Then high = p(k, 4)
+            End If
+        Next k
+        For k = 1 To n
+            TurnItem v, atItem(k), atItem(k + 1), (low + high) * units
+            p(k, 2) = low + high - p(k, 2)
+            p(k, 4) = low + high - p(k, 4)
+        Next k
+        If Not MatchFlat(kind, p, n, bendNo) Then
+            EtchBendLines = "holes or bend lines in the DXF " & _
+                "are not where expected"
+            Exit Function
+        End If
+    End If
+
+    mStep = "DXF handles"
+    handle = HexNumber(Trim$(v(handleAt)))
+    For k = 1 To n
+        If bendNo(k) > 0 Then
+            result = result & JoinLines(v, first, atItem(k) - 1)
+            first = atItem(k + 1)
+            If BendIsUp(bendNo(k)) Then
+                For mark = 1 To EtchMarkCount()
+                    result = result & EtchMark(v, atItem(k), _
+                        first - 1, p, k, mark, units, handle)
+                    If mark > 1 Then handle = handle + 1
+                Next mark
+            End If
+        End If
+    Next k
+    result = result & JoinLines(v, first, last)
+
+    ' The seed must stay above every handle in the file
+    i = InStr(result, "$HANDSEED")
+    k = InStr(i, result, Trim$(v(handleAt)) & vbCrLf)
+    result = Left$(result, k - 1) & Hex$(handle) & _
+        Mid$(result, k + Len(Trim$(v(handleAt))))
+    mStep = "write DXF"
+    WriteDxf dxfPath, result
+    Exit Function
+
+Failed:
+    EtchBendLines = "DXF step " & mStep & ": " & Err.Description
+End Function
+
+Private Function HexNumber(ByVal text As String) As Long
+    Dim i As Long
+
+    For i = 1 To Len(text)
+        HexNumber = HexNumber * 16 + _
+            InStr("0123456789ABCDEF", UCase$(Mid$(text, i, 1))) - 1
+    Next i
+End Function
+
+Private Function ReadDxf(ByVal path As String) As String
+    Dim f As Integer
+    Dim text As String
+
+    f = FreeFile
+    Open path For Binary Access Read As #f
+    text = Space$(LOF(f))
+    Get #f, , text
+    Close #f
+    ReadDxf = text
+End Function
+
+Private Sub WriteDxf(ByVal path As String, ByVal text As String)
+    Dim f As Integer
+
+    Kill path
+    f = FreeFile
+    Open path For Output As #f
+    Print #f, text;
+    Close #f
+End Sub
+
+' Mirror one item: every y, and the angles of an arc
+Private Sub TurnItem( _
+    ByRef v As Variant, _
+    ByVal first As Long, _
+    ByVal nextItem As Long, _
+    ByVal total As Double)
+
+    Dim i As Long
+    Dim startAt As Long
+    Dim a As Double
+
+    For i = first + 2 To nextItem - 1 Step 2
+        Select Case Trim$(v(i))
+        Case "20", "21"
+            v(i + 1) = DxfNumber(total - Val(v(i + 1)))
+        Case "50"
+            startAt = i + 1
+        Case "51"
+            a = Val(v(startAt))
+            v(startAt) = DxfNumber(360# - Val(v(i + 1)))
+            v(i + 1) = DxfNumber(360# - a)
+        End Select
+    Next i
+End Sub
+
+Private Function JoinLines( _
+    ByVal v As Variant, _
+    ByVal first As Long, _
+    ByVal last As Long) As String
+
+    Dim part() As String
+    Dim i As Long
+
+    If last < first Then Exit Function
+    ReDim part(first To last)
+    For i = first To last
+        part(i) = v(i)
+    Next i
+    JoinLines = Join(part, vbCrLf) & vbCrLf
+End Function
+
+' One mark, copied from the bend line it replaces
+Private Function EtchMark( _
+    ByVal v As Variant, _
+    ByVal first As Long, _
+    ByVal last As Long, _
+    ByRef p() As Double, _
+    ByVal k As Long, _
+    ByVal mark As Long, _
+    ByVal units As Double, _
+    ByVal handle As Long) As String
+
+    Dim i As Long
+    Dim s1 As Double
+    Dim s2 As Double
+    Dim value As String
+
+    s1 = EtchStart(mark) / BBWidth
+    s2 = (EtchStart(mark) + ETCH_LENGTH) / BBWidth
+
+    For i = first To last - 1 Step 2
+        value = v(i + 1)
+        Select Case Trim$(v(i))
+            Case "5"
+                If mark > 1 Then value = Hex$(handle)
+            Case "8": value = "ETCH"
+            Case "62": value = "     2"
+            Case "10": value = DxfNumber((p(k, 1) + s1 * (p(k, 3) - p(k, 1))) * units)
+            Case "20": value = DxfNumber((p(k, 2) + s1 * (p(k, 4) - p(k, 2))) * units)
+            Case "11": value = DxfNumber((p(k, 1) + s2 * (p(k, 3) - p(k, 1))) * units)
+            Case "21": value = DxfNumber((p(k, 2) + s2 * (p(k, 4) - p(k, 2))) * units)
+        End Select
+
+        ' 420 is a true colour and would override yellow
+        If Trim$(v(i)) <> "420" Then
+            EtchMark = EtchMark & v(i) & vbCrLf & value & vbCrLf
+        End If
+    Next i
+End Function
+
+Private Function DxfNumber(ByVal x As Double) As String
+    DxfNumber = Replace(Format(x, "0.0000000000"), ",", ".")
+End Function
+
+' Finds the sheet in the DXF as seen from the etched face.
+' bendNo tells which bend a line is, 0 for a cut line.
+Private Function MatchFlat( _
+    ByRef kind() As String, _
+    ByRef p() As Double, _
+    ByVal n As Long, _
+    ByRef bendNo() As Long) As Boolean
+
+    Dim axis As Long
+    Dim other As Long
+    Dim turned As Long
+    Dim k As Long
+    Dim c As Long
+    Dim lo(1 To 2) As Double
+    Dim hi(1 To 2) As Double
+    Dim s As Double
+    Dim t As Double
+
+    lo(1) = 1E+30: lo(2) = 1E+30
+    hi(1) = -1E+30: hi(2) = -1E+30
+    For k = 1 To n
+        If kind(k) = "LINE" Then
+            For c = 1 To 4
+                axis = (c - 1) Mod 2 + 1
+                If p(k, c) < lo(axis) Then lo(axis) = p(k, c)
+                If p(k, c) > hi(axis) Then hi(axis) = p(k, c)
+            Next c
+        End If
+    Next k
+
+    For axis = 1 To 2
+        other = 3 - axis
+        If Abs(hi(axis) - lo(axis) - ExpectedFlatLength()) < 0.0001 _
+            And Abs(hi(other) - lo(other) - BBWidth) < 0.0001 Then
+            For turned = 0 To 1
+                ' s and t: directions of along and across. From
+                ' the B side, across lies right of along.
+                s = 1# - 2# * turned
+                t = -s
+                If axis = 2 Then t = s
+                If FlatIsFlipped() Then t = -t
+
+                If FlatFits(kind, p, n, bendNo, axis, _
+                    IIf(s > 0#, lo(axis), hi(axis)), s, _
+                    IIf(t > 0#, lo(other), hi(other)), t) Then
+                    MatchFlat = True
+                    Exit Function
+                End If
+            Next turned
+        End If
+    Next axis
+End Function
+
+Private Function FlatFits( _
+    ByRef kind() As String, _
+    ByRef p() As Double, _
+    ByVal n As Long, _
+    ByRef bendNo() As Long, _
+    ByVal axis As Long, _
+    ByVal start As Double, _
+    ByVal s As Double, _
+    ByVal edge As Double, _
+    ByVal t As Double) As Boolean
+
+    Dim i As Long
+    Dim k As Long
+    Dim h As Long
+    Dim e As Long
+    Dim ends As Long
+    Dim found As Boolean
+    Dim shape As String
+    Dim place As Double
+    Dim across As Double
+    Dim half As Double
+
+    For k = 1 To n
+        bendNo(k) = 0
+    Next k
+
+    For i = 1 To BBLegCount - 1
+        place = start + s * BendLineAlong(i)
+        found = False
+        For k = 1 To n
+            If kind(k) = "LINE" Then
+                If Abs(p(k, axis) - place) < 0.0001 And _
+                    Abs(p(k, axis + 2) - place) < 0.0001 And _
+                    Abs(Abs(p(k, 3 - axis) - p(k, 5 - axis)) _
+                    - BBWidth) < 0.0001 Then
+                    bendNo(k) = i
+                    found = True
+                End If
+            End If
+        Next k
+        If Not found Then Exit Function
+    Next i
+
+    For h = 1 To BBHoleCount
+        ends = 1
+        shape = "CIRCLE"
+        half = 0#
+        If BBSlotLength(h) > 0# Then
+            ends = 2
+            shape = "ARC"
+            half = (BBSlotLength(h) - BBMeasSize(h)) / 2#
+        End If
+        For e = 1 To ends
+            place = FlatAlong(h)
+            across = BBHoleAcross(h)
+            If BBSlotAcross(h) Then
+                across = across + (2 * e - 3) * half
+            Else
+                place = place + (2 * e - 3) * half
+            End If
+            found = False
+            For k = 1 To n
+                If kind(k) = shape Then
+                    If Abs(p(k, axis) - start - s * place) < 0.0001 And _
+                        Abs(p(k, 3 - axis) - edge - t * across) _
+                        < 0.0001 Then found = True
+                End If
+            Next k
+            If Not found Then Exit Function
+        Next e
+    Next h
+    FlatFits = True
 End Function
 
 ' ==========================================
@@ -99,7 +486,7 @@ Public Function BuildBentDrawing( _
     Set swIso = swDraw.CreateDrawViewFromModelView3( _
         partPath, "*Isometric", 0.32, 0.19, 0)
     Set swFlat = swDraw.CreateFlatPatternViewFromModelView3( _
-        partPath, "", 0.32, 0.11, 0, False, False)
+        partPath, "", 0.32, 0.11, 0, False, FlatIsFlipped())
 
     If swFront Is Nothing Or swTop Is Nothing Or _
         swIso Is Nothing Or swFlat Is Nothing Then
@@ -117,6 +504,8 @@ Public Function BuildBentDrawing( _
     ' Flat pattern level, with leg 1 on the left
     mStep = "turn flat view"
     LevelFlatView swApp, swModel, swFlat
+    problem = CheckFlatFace(swApp, swFlat)
+    If problem <> "" Then GoTo Finish
 
     mStep = "leg dimensions"
     problem = DimensionLegs(swApp, swModel, swDraw, swFront)
@@ -136,6 +525,10 @@ Public Function BuildBentDrawing( _
 
     mStep = "hole numbers"
     problem = NumberFlatHoles(swApp, swModel, swFlat)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "etch marks"
+    problem = DrawEtchMarks(swApp, swModel, swFlat, ratio)
     If problem <> "" Then GoTo Finish
 
     mStep = "table"
@@ -808,6 +1201,25 @@ Private Function NumberFlatHoles( _
     Next h
 End Function
 
+' The flat view must show the etched face: across then runs
+' down the sheet, or up if the part was turned over
+Private Function CheckFlatFace( _
+    ByVal swApp As Object, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim x1 As Double
+    Dim y1 As Double
+    Dim x2 As Double
+    Dim y2 As Double
+
+    If FlatPoint(swApp, swView, 0#, 0#, x1, y1) = False Or _
+        FlatPoint(swApp, swView, 0#, BBWidth, x2, y2) = False Then
+        CheckFlatFace = "flat view does not match the part"
+    ElseIf (y2 > y1) <> FlatIsFlipped() Then
+        CheckFlatFace = "flat view shows the wrong face"
+    End If
+End Function
+
 ' Turn the flat view level, with leg 1 on the left
 Private Sub LevelFlatView( _
     ByVal swApp As Object, _
@@ -974,18 +1386,66 @@ Private Sub DrawBox( _
     swModel.ClearSelection2 True
 End Sub
 
+' Magenta marks on the UP bend lines of the flat view, at the
+' same places as in the DXF
+Private Function DrawEtchMarks( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swView As SldWorks.View, _
+    ByVal ratio As Long) As String
+
+    Dim swDraw As SldWorks.DrawingDoc
+    Dim i As Long
+    Dim mark As Long
+    Dim n As Long
+    Dim total As Long
+    Dim x1(1 To 40) As Double
+    Dim y1(1 To 40) As Double
+    Dim x2(1 To 40) As Double
+    Dim y2(1 To 40) As Double
+
+    For i = 1 To BBLegCount - 1
+        For mark = 1 To IIf(BendIsUp(i), EtchMarkCount(), 0)
+            total = total + 1
+            If FlatPoint(swApp, swView, BendLineAlong(i), _
+                EtchStart(mark), x1(total), y1(total)) = False Or _
+                FlatPoint(swApp, swView, BendLineAlong(i), _
+                EtchStart(mark) + ETCH_LENGTH, _
+                x2(total), y2(total)) = False Then
+                DrawEtchMarks = "etch mark on bend " & i & " not placed"
+                Exit Function
+            End If
+        Next mark
+    Next i
+
+    Set swDraw = swModel
+    swDraw.ActivateSheet swDraw.GetCurrentSheet.GetName
+    swModel.ClearSelection2 True
+    swModel.SetAddToDB True
+    For n = 1 To total
+        SheetLine swModel, x1(n) * ratio, y1(n) * ratio, _
+            x2(n) * ratio, y2(n) * ratio, RGB(255, 0, 255), swLW_THICK4
+    Next n
+    swModel.SetAddToDB False
+    swModel.ClearSelection2 True
+End Function
+
 Private Sub SheetLine( _
     ByVal swModel As SldWorks.ModelDoc2, _
     ByVal x1 As Double, _
     ByVal y1 As Double, _
     ByVal x2 As Double, _
-    ByVal y2 As Double)
+    ByVal y2 As Double, _
+    Optional ByVal lineColor As Long = 0, _
+    Optional ByVal weight As Long = -1)
 
     Dim swSeg As SldWorks.SketchSegment
 
     Set swSeg = swModel.SketchManager.CreateLine( _
         x1, y1, 0#, x2, y2, 0#)
-    If Not swSeg Is Nothing Then swSeg.Color = 0
+    If swSeg Is Nothing Then Exit Sub
+    swSeg.Color = lineColor
+    If weight >= 0 Then swSeg.Width = weight
 End Sub
 
 ' ==========================================
@@ -1048,6 +1508,9 @@ Private Function PartNotes( _
         "   K-FACTOR " & Format(BBKFactor, "0.000") & vbCrLf & _
         BendNote() & " LEGS: SIDE A, TO SHARP CORNERS." & _
         LegNote() & vbCrLf & _
+        "ETCH UP BENDS (MAGENTA): " & Format(ETCH_LENGTH, "0.000") & _
+        " LONG, " & Format(ETCH_MARGIN, "0.000") & _
+        " FROM EDGE. DO NOT CUT." & vbCrLf & _
         "MATERIAL AND TOLERANCES: NOT SPECIFIED" & vbCrLf & _
         "ENGINEER APPROVAL REQUIRED BEFORE FABRICATION"
 End Function

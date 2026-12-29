@@ -8,8 +8,9 @@ B-007.json | B-007 | PASS | Model and drawing match the spec
 B-008.json | B-008 | PASS | Model and drawing match the spec
 B-009.json | B-009 | PASS | Model and drawing match the spec
 B-010.json | B-010 | REJECTED | Leg 4 runs into leg 1
+B-011.json | B-011 | PASS | Model and drawing match the spec
 L-001.json | L-001 | PASS | Measured geometry matches the spec
 L-002.json | L-002 | PASS | Measured geometry matches the spec
 L-003.json | L-003 | BLOCKED | Confirm guessed inputs first: thickness inside_radius
 L-004.json | L-004 | REJECTED | Input outside the supported range
-COMPLETE: 14 specs
+COMPLETE: 15 specs

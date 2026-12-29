@@ -24,6 +24,11 @@ Private Const MAX_ITEMS As Long = 20
 Private Const CLEAR_FACTOR As Double = 2#
 Private Const LAND_FACTOR As Double = 0.2
 
+' Etched marks on the UP bend lines, inch: length of a mark
+' and its distance from the nearest side edge
+Public Const ETCH_LENGTH As Double = 0.375
+Public Const ETCH_MARGIN As Double = 0.375
+
 Public BBThickness As Double
 Public BBRadius As Double
 Public BBKFactor As Double
@@ -305,6 +310,10 @@ Public Function CheckBentBracket() As String
     End If
     If BBLegCount < 2 Or BBLegCount > MAX_ITEMS Then
         CheckBentBracket = "Use 2 to 20 legs"
+        Exit Function
+    End If
+    If EtchMarkCount() = 0 Then
+        CheckBentBracket = "Too narrow for the etched bend marks"
         Exit Function
     End If
 
@@ -1640,6 +1649,55 @@ Public Function HoleSizeText(ByVal h As Long) As String
         HoleSizeText = HoleSizeText & " CSK " & _
             Format(mSinkDia(h), "0.000") & " x " & _
             Format(BBHoleAngle(h), "0") & " DEG"
+    End If
+End Function
+
+' Bend line i, from the start of the flat sheet
+Public Function BendLineAlong(ByVal bendIndex As Long) As Double
+    Dim i As Long
+    Dim total As Double
+
+    For i = 1 To bendIndex
+        total = total + StraightEnd(i) - StraightStart(i) + _
+            BendAllowanceOf(i)
+    Next i
+    BendLineAlong = total - BendAllowanceOf(bendIndex) / 2#
+End Function
+
+' The flat sheet is shown from the side where most bends
+' go up, because only that face is etched
+Public Function FlatIsFlipped() As Boolean
+    Dim i As Long
+    Dim balance As Long
+
+    For i = 1 To BBLegCount - 1
+        balance = balance + Sgn(BBBend(i))
+    Next i
+    FlatIsFlipped = (balance < 0)
+End Function
+
+Public Function BendIsUp(ByVal bendIndex As Long) As Boolean
+    BendIsUp = ((BBBend(bendIndex) > 0#) <> FlatIsFlipped())
+End Function
+
+' Two marks per bend line, one in the middle of a narrow
+' part, 0 if there is no room
+Public Function EtchMarkCount() As Long
+    If BBWidth > 2# * (ETCH_MARGIN + ETCH_LENGTH) Then
+        EtchMarkCount = 2
+    ElseIf BBWidth >= 2# * ETCH_MARGIN + ETCH_LENGTH - 0.000001 Then
+        EtchMarkCount = 1
+    End If
+End Function
+
+' Start of a mark, across the width
+Public Function EtchStart(ByVal mark As Long) As Double
+    If EtchMarkCount() = 1 Then
+        EtchStart = (BBWidth - ETCH_LENGTH) / 2#
+    ElseIf mark = 1 Then
+        EtchStart = ETCH_MARGIN
+    Else
+        EtchStart = BBWidth - ETCH_MARGIN - ETCH_LENGTH
     End If
 End Function
 

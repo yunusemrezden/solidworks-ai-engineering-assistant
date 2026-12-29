@@ -26,3 +26,6 @@ Every dimension matched, but the hole table ran off the sheet and two dimensions
 
 **Labels landed on top of the angles.**
 The first drawing with slanted bends passed every check, but the leg labels of B-009 were printed over each other. The first fix had a wrong sign and moved the labels to the crowded side. Both errors were found by looking at the drawing, not by the checks.
+
+**The flat pattern DXF would have cut the bend lines.**
+SOLIDWORKS put the bend lines on the same layer as the outline, only in gray. A laser that sorts by layer could cut the part into strips. All size checks had passed. The bend lines are now removed and replaced by etched marks, and the check fails if one is left on the cut layer.

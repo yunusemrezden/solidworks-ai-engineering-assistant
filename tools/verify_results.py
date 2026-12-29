@@ -106,8 +106,94 @@ def expected_bent(spec):
     return want
 
 
+# Etched marks on UP bends: length, and distance from the side edge
+ETCH_LENGTH = ETCH_MARGIN = 0.375
+
+
+def bend_lines(spec):
+    """Distance of every bend line from the start of the flat sheet."""
+    t, r, k = (spec[n]["value"] for n in ("thickness", "inside_radius", "k_factor"))
+    legs = [float(x) for x in spec["legs"]["value"].split(",")]
+    bends = [float(x) for x in spec["bends"]["value"].split(",")]
+    places, end = [], 0.0
+    for leg, b in zip(legs, bends):
+        setback = (r + t if b > 0 else r) * math.tan(math.radians(abs(b)) / 2)
+        allowance = math.radians(abs(b)) * (r + k * t)
+        places.append(end + leg - setback + allowance / 2)
+        end += leg - 2 * setback + allowance
+    return places
+
+
+def check_etch(spec, lines, rounds, name):
+    """Holes seen from the etched face, marks on UP bends, no bend line left to cut."""
+    width = spec["width"]["value"]
+    if width > 2 * (ETCH_MARGIN + ETCH_LENGTH):
+        starts = [ETCH_MARGIN, width - ETCH_MARGIN - ETCH_LENGTH]
+    else:
+        starts = [(width - ETCH_LENGTH) / 2]
+    bends = [float(x) for x in spec["bends"]["value"].split(",")]
+    flipped = sum(1 if b > 0 else -1 for b in bends) < 0
+    places = bend_lines(spec)
+    xs = [x for s in lines for x in (s[2], s[4])]
+    ys = [y for s in lines for y in (s[3], s[5])]
+    along_y = abs(max(ys) - min(ys) - width) > TOL_IN
+
+    def fits(turned):
+        def sheet(x, y):
+            """Drawing point to (along, across), as a pure rotation of the sheet."""
+            x, y = x - min(xs), y - min(ys)
+            if along_y:
+                x, y = y, max(xs) - min(xs) - x
+            length = (max(ys) - min(ys)) if along_y else (max(xs) - min(xs))
+            if turned:
+                x, y = length - x, width - y
+            # From the B side, across runs down the sheet
+            return x, y if flipped else width - y
+
+        near = lambda a, b: all(abs(p - q) < TOL_IN for p, q in zip(a, b))
+        marks, cuts = [], []
+        for layer, colour, x1, y1, x2, y2 in lines:
+            ends = sorted([sheet(x1, y1), sheet(x2, y2)], key=lambda q: q[::-1])
+            (marks if layer == "ETCH" and colour == "2" else cuts).append(ends)
+        want = [[(p, s), (p, s + ETCH_LENGTH)] for p, b in zip(places, bends)
+                if (b > 0) != flipped for s in starts]
+        if len(want) != len(marks) or not all(
+                any(near(w[0], m[0]) and near(w[1], m[1]) for m in marks) for w in want):
+            return "etched marks are missing or misplaced"
+        if any(near((a[0], b[0]), (p, p)) for a, b in cuts for p in places if b[1] - a[1] > width / 2):
+            return "a bend line is still on the cut layer"
+
+        centres = [(kind, sheet(x, y)) for kind, x, y, _ in rounds]
+        for n in range(1, spec["hole_count"] + 1):
+            h = spec[f"hole_{n}"]
+            i = h["leg"] - 1
+            along = h["along"] if i == 0 else places[i - 1] + h["along"] - corner(spec, i - 1)
+            points, kind = [(along, h["across"])], "CIRCLE"
+            if h["head"] == "slot":
+                d, kind = (h["length"] - HOLES[h["screw"], h["fit"]]) / 2, "ARC"
+                dx, dy = (0, d) if h["direction"] == "across" else (d, 0)
+                points = [(along - dx, h["across"] - dy), (along + dx, h["across"] + dy)]
+            if not all(any(k == kind and near(q, c) for k, c in centres) for q in points):
+                return f"hole {n} is mirrored or misplaced"
+        return ""
+
+    problems = [fits(False), fits(True)]
+    if "" in problems:
+        return 0
+    print(f"{name}: DXF, {problems[0]}")
+    return 1
+
+
+def corner(spec, i):
+    """From the bend line to the sharp corner, along the next leg."""
+    t, r, k = (spec[n]["value"] for n in ("thickness", "inside_radius", "k_factor"))
+    b = float(spec["bends"]["value"].split(",")[i])
+    setback = (r + t if b > 0 else r) * math.tan(math.radians(abs(b)) / 2)
+    return setback - math.radians(abs(b)) * (r + k * t) / 2
+
+
 def read_dxf(path):
-    """Return the size of the drawing in inch, and all circles and arcs."""
+    """Return the size of the drawing in inch, all circles and arcs, and all lines."""
     lines = path.read_text(errors="replace").splitlines()
     pairs = [(lines[i].strip(), lines[i + 1].strip()) for i in range(0, len(lines) - 1, 2)]
     scale, items, inside = 1.0, [], False
@@ -120,18 +206,20 @@ def read_dxf(path):
             items.append((value, []))
         elif inside and items:
             items[-1][1].append((code, value))
-    xs, ys, rounds = [], [], []
+    xs, ys, rounds, segments = [], [], [], []
     for kind, data in items:
         num = lambda c: [float(v) * scale for k, v in data if k == c]
         if kind == "LINE":
             xs += num("10") + num("11")
             ys += num("20") + num("21")
+            named = dict(data)
+            segments.append((named["8"], named.get("62"), *num("10"), *num("20"), *num("11"), *num("21")))
         elif kind in ("LWPOLYLINE", "VERTEX"):
             xs += num("10")
             ys += num("20")
         elif kind in ("CIRCLE", "ARC"):
             rounds.append((kind, num("10")[0], num("20")[0], num("40")[0]))
-    return max(xs) - min(xs), max(ys) - min(ys), rounds
+    return max(xs) - min(xs), max(ys) - min(ys), rounds, segments
 
 
 def check_dxf(spec, path, name):
@@ -139,8 +227,8 @@ def check_dxf(spec, path, name):
         print(f"{name}: flat DXF missing")
         return 1
     want = expected_bent(spec)
-    size_x, size_y, rounds = read_dxf(path)
-    bad = 0
+    size_x, size_y, rounds, segments = read_dxf(path)
+    bad = check_etch(spec, segments, rounds, name)
     pair = sorted((size_x, size_y))
     for got, target in zip(pair, sorted((want["drawing_flat_width"], want["drawing_flat_length"]))):
         if abs(got - target) > TOL_IN:

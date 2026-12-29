@@ -22,7 +22,7 @@ That request became [this form](specs/B-007.json), [this drawing](results/B-007.
 
 ## Results
 
-All fourteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+All fifteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -36,6 +36,7 @@ All fourteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 | B-008 | Offset bracket, bends of 45, 45 and 60 degrees | **PASS** | 11.80786 / 11.80786 |
 | B-009 | Hook, bends of 30, 120, 22.5 and 135 degrees | **PASS** | 12.13873 / 12.13873 |
 | B-010 | Triangle that closes on itself | **REJECTED**, leg 4 runs into leg 1 | not built |
+| B-011 | Cover, 2 bends down and 1 up, off-centre holes | **PASS** | 11.49975 / 11.49975 |
 | L-001 | L bracket, 10 x 6 base | **PASS** | 7.95387 / 7.95387 |
 | L-002 | L bracket, 4 x 3 base | **PASS** | 5.44096 / 5.44096 |
 | L-003 | "medium gauge", so the thickness is a guess | **BLOCKED** until confirmed | not built |
@@ -45,12 +46,15 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 
 ![B-009: four bends at four different angles](images/B-009-drawing.png)
 
+![B-011: flat pattern turned so that most bends go up, with magenta etch marks](images/B-011-drawing.png)
+
 ## How it earns trust
 
 - **Every input has a status:** confirmed, estimated or guessed. Nothing is built on a guess until an engineer approves it.
 - **The AI is checked too.** If it calls a value confirmed, the script looks for that number in the request. If it is not there, the value becomes a guess.
 - **The model is measured.** Size, flat size, every leg length and bend angle, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
+- **The laser file is checked too.** SOLIDWORKS writes full bend lines on the cut layer. The macro replaces them with short yellow marks on an `ETCH` layer, only on bends that go up, and turns the sheet over if most bends go down. `verify_results.py` then checks the marks and that no hole is mirrored.
 - **The checks were tested with wrong answers.** Eighteen wrong values, one at a time, for legs, bend angles, holes, countersinks and slots. All 18 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
@@ -91,6 +95,7 @@ python -m unittest discover tests
 - Screws #10, 1/4 and 5/16 (ASME B18.2.8 clearance, ASME B18.3 flat heads). Edge distance and countersink depth rules are examples.
 - Drawings and DXF files are made for `bent_bracket` specs, not for the older `l_bracket` type.
 - The drawing has no tolerances or material. An engineer adds them.
+- Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.
 - Strength, tooling, bend order and springback are not checked. No part has been fabricated and measured yet. An engineer must approve every part before fabrication.
 
