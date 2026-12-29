@@ -39,7 +39,6 @@ The project aims to reduce repetitive engineering work by connecting model gener
 | Directory | Purpose |
 | --- | --- |
 | `modules/` | VBA source modules |
-| `examples/` | Example part and drawing files |
 | `exports/` | Sample PDF, STEP and DXF outputs |
 | `screenshots/` | Prototype demonstrations |
 

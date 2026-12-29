@@ -27,5 +27,7 @@ output/
 *.swp
 
 # Results are published as STEP files and reports
-results/*.SLDPRT
+*.SLDPRT
+*.SLDDRW
+*.SLDASM
 macro/backup/
