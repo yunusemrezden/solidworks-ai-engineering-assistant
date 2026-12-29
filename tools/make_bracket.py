@@ -30,10 +30,12 @@ INPUTS = {
     "l_bracket": ["base_length", "base_width", "thickness", "inside_radius",
                   "k_factor", "flange_length", "bend_angle"],
     "bent_bracket": ["thickness", "inside_radius", "k_factor", "width", "legs", "bends"],
+    "tray": ["base_length", "base_width", "thickness", "inside_radius", "k_factor", "flanges"],
 }
 # Word that must be in the request before a material counts as confirmed
 MATERIALS = {"A36": "a36", "304": "304", "5052-H32": "5052"}
-HOLE_NUMBERS = ("along", "across", "length", "angle")
+OPTIONS = ("relief", "weld_gap", "material", "tol_linear", "tol_angle")
+HOLE_NUMBERS = ("along", "across", "x", "y", "length", "angle")
 
 
 class SpecError(Exception):
@@ -114,12 +116,11 @@ def entries(spec):
         raise SpecError("part_id may use letters, digits, _ and -")
 
     names = list(INPUTS[kind])
-    if kind == "bent_bracket":
+    if kind != "l_bracket":
         count = spec.get("hole_count")
         if not isinstance(count, int) or not 0 <= count <= 20:
             raise SpecError("hole_count must be 0 to 20")
-        if "material" in spec:
-            names.append("material")
+        names += [name for name in OPTIONS if name in spec]
         names += [f"hole_{n}" for n in range(1, count + 1)]
 
     result = []
@@ -173,6 +174,8 @@ def describe(entry):
     size = f"{entry['screw']} {entry['fit']} {entry['head']}"
     if "length" in entry:
         size += f" {entry['length']} {entry.get('direction', '')}"
+    if "x" in entry:
+        return f"{size}, at {entry['x']} x {entry['y']}"
     return f"{size}, leg {entry['leg']}{entry['face']}, at {entry['along']} x {entry['across']}"
 
 

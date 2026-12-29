@@ -171,7 +171,7 @@ Private Function EtchBendLines(ByVal dxfPath As String) As String
             result = result & JoinLines(v, first, atItem(k) - 1)
             first = atItem(k + 1)
             If MarkedBend(bendNo(k)) Then
-                For mark = 1 To EtchMarkCount()
+                For mark = 1 To EtchMarkCount(LineLength(p, k))
                     result = result & EtchMark(v, atItem(k), _
                         first - 1, p, k, mark, units, handle)
                     If mark > 1 Then handle = handle + 1
@@ -197,7 +197,11 @@ Private Function EtchBendLines(ByVal dxfPath As String) As String
                 atItem(k + 1)) / units
         End If
     Next k
-    RecordCheck "cut_length", ExpectedCutLength(), BBMeasCut
+    If TrayActive Then
+        RecordCheck "cut_length", TrayCutLength(), BBMeasCut
+    Else
+        RecordCheck "cut_length", ExpectedCutLength(), BBMeasCut
+    End If
 
     mStep = "write DXF"
     WriteDxf dxfPath, result
@@ -242,7 +246,9 @@ Private Function HexNumber(ByVal text As String) As Long
 End Function
 
 Private Function MarkedBend(ByVal number As Long) As Boolean
-    If number > 0 Then MarkedBend = BendIsUp(number)
+    If number <= 0 Then Exit Function
+    MarkedBend = True
+    If Not TrayActive Then MarkedBend = BendIsUp(number)
 End Function
 
 Private Function ReadDxf(ByVal path As String) As String
@@ -322,10 +328,12 @@ Private Function EtchMark( _
     Dim i As Long
     Dim s1 As Double
     Dim s2 As Double
+    Dim size As Double
     Dim value As String
 
-    s1 = EtchStart(mark) / BBWidth
-    s2 = (EtchStart(mark) + ETCH_LENGTH) / BBWidth
+    size = LineLength(p, k)
+    s1 = EtchStart(mark, size) / size
+    s2 = (EtchStart(mark, size) + ETCH_LENGTH) / size
 
     For i = first To last - 1 Step 2
         value = v(i + 1)
@@ -345,6 +353,10 @@ Private Function EtchMark( _
             EtchMark = EtchMark & v(i) & vbCrLf & value & vbCrLf
         End If
     Next i
+End Function
+
+Private Function LineLength(ByRef p() As Double, ByVal k As Long) As Double
+    LineLength = Sqr((p(k, 3) - p(k, 1)) ^ 2 + (p(k, 4) - p(k, 2)) ^ 2)
 End Function
 
 Private Function DxfNumber(ByVal x As Double) As String
@@ -369,6 +381,11 @@ Private Function MatchFlat( _
     Dim hi(1 To 2) As Double
     Dim s As Double
     Dim t As Double
+
+    If TrayActive Then
+        MatchFlat = MatchTrayFlat(kind, p, n, bendNo)
+        Exit Function
+    End If
 
     lo(1) = 1E+30: lo(2) = 1E+30
     hi(1) = -1E+30: hi(2) = -1E+30
@@ -539,7 +556,7 @@ Public Function BuildBentDrawing( _
 
     mStep = "views"
     Set swFront = swDraw.CreateDrawViewFromModelView3( _
-        partPath, "*Front", 0.11, 0.085, 0)
+        partPath, "*Front", 0.11, 0.09, 0)
     Set swTop = swDraw.CreateDrawViewFromModelView3( _
         partPath, "*Top", 0.11, 0.2, 0)
     Set swIso = swDraw.CreateDrawViewFromModelView3( _
@@ -596,7 +613,7 @@ Public Function BuildBentDrawing( _
 
     mStep = "notes"
     vOutline = swFront.GetOutline
-    AddNote swModel, "SIDE VIEW", vOutline(0), vOutline(1) - 0.022
+    AddNote swModel, "SIDE VIEW", vOutline(0), vOutline(1) - 0.02
     vOutline = swTop.GetOutline
     AddNote swModel, "TOP VIEW", vOutline(0), vOutline(1) - 0.004
     vOutline = swFlat.GetOutline
@@ -606,6 +623,10 @@ Public Function BuildBentDrawing( _
 
     mStep = "information box"
     problem = InfoTable(swDraw)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "title block"
+    problem = TitleBlock(swDraw, partId)
     If problem <> "" Then GoTo Finish
 
     mStep = "border"
@@ -1190,7 +1211,8 @@ Private Function ExtremeEdges( _
     ByVal uy As Double, _
     ByVal uz As Double, _
     ByRef edge1 As Object, _
-    ByRef edge2 As Object) As Boolean
+    ByRef edge2 As Object, _
+    Optional ByVal shortest As Double = 1.5) As Boolean
 
     Dim i As Long
     Dim k As Long
@@ -1217,8 +1239,9 @@ Private Function ExtremeEdges( _
                 Next k
                 length = Sqr(length)
 
-                ' Skip edges across the thickness
-                If length > BBThickness * IN_M * 1.5 Then
+                ' Skip edges across the thickness, unless a wall
+                ' is seen on its end
+                If length > BBThickness * IN_M * shortest Then
                     If s < lo - TOL_M Or _
                         (Abs(s - lo) < TOL_M And length > loLen) Then
                         lo = s
@@ -1555,6 +1578,46 @@ End Function
 ' INFORMATION BOX: part data, and springback for every
 ' different bend angle
 ' ==========================================
+Private Function ToleranceNote() As String
+    ToleranceNote = "TOLERANCES: NOT SPECIFIED."
+    If BBTolLinear > 0# And BBTolAngle > 0# Then
+        ToleranceNote = "TOL +/-" & _
+            Format(BBTolLinear, "0.000") & ", +/-" & _
+            Format(BBTolAngle, "0.0") & " DEG."
+    End If
+    ToleranceNote = ToleranceNote & _
+        " ENGINEER APPROVAL REQUIRED BEFORE FABRICATION"
+End Function
+
+' Blank cells are filled in by hand
+Private Function TitleBlock( _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal partId As String) As String
+
+    Dim swTable As SldWorks.TableAnnotation
+    Dim titles As Variant
+    Dim widths As Variant
+    Dim c As Long
+
+    Set swTable = swDraw.InsertTableAnnotation2( _
+        False, 0.01, 0.0202, 1, "", 2, 6)
+    If swTable Is Nothing Then
+        TitleBlock = "title block was not created"
+        Exit Function
+    End If
+    widths = Array(0.05, 0.016, 0.034, 0.03, 0.055, 0.035)
+    titles = Array("PART", "REV", "DATE", "DRAWN BY", _
+        "APPROVED BY", "APPR. DATE")
+    For c = 0 To 5
+        swTable.SetColumnWidth c, widths(c), 0
+        swTable.Text(0, c) = titles(c)
+    Next c
+    swTable.Text(1, 0) = partId
+    swTable.Text(1, 1) = "-"
+    swTable.Text(1, 2) = Format(Now, "yyyy-mm-dd")
+    swTable.Text(1, 3) = "MACRO"
+End Function
+
 Private Function InfoRows() As Long
     InfoRows = UBound(DifferentAngles()) + 2
 End Function
@@ -1655,13 +1718,18 @@ Private Function PartNotes( _
     End If
     PartNotes = PartNotes & vbCrLf & _
         "SPRINGBACK IS AN ESTIMATE. TRY THE ANGLE ON SCRAP FIRST." & _
-        vbCrLf & BendNote() & " LEGS: SIDE A, TO SHARP CORNERS." & _
-        LegNote() & vbCrLf & _
+        vbCrLf
+    If TrayActive Then
+        PartNotes = PartNotes & TrayNote()
+    Else
+        PartNotes = PartNotes & BendNote() & _
+            " LEGS: SIDE A, TO SHARP CORNERS." & LegNote()
+    End If
+    PartNotes = PartNotes & vbCrLf & _
         "ETCH UP BENDS (MAGENTA): " & Format(ETCH_LENGTH, "0.000") & _
         " LONG, " & Format(ETCH_MARGIN, "0.000") & _
         " FROM EDGE. DO NOT CUT." & vbCrLf & _
-        "TOLERANCES: NOT SPECIFIED. ENGINEER APPROVAL REQUIRED " & _
-        "BEFORE FABRICATION"
+        ToleranceNote()
 End Function
 
 Private Sub AddNote( _
@@ -1704,4 +1772,342 @@ Private Function SaveDrawing( _
     If result = False Or errors <> 0 Or Dir$(path) = "" Then
         SaveDrawing = "not saved (" & errors & "): " & path
     End If
+End Function
+
+' ==========================================
+' TRAY DRAWING, returns "" or what went wrong
+' ==========================================
+Private Function TrayNote() As String
+    Dim side As Long
+
+    TrayNote = "OUTSIDE HEIGHT:"
+    For side = 1 To 4
+        If TrayFlange(side) > 0# Then
+            TrayNote = TrayNote & "  " & _
+                Choose(side, "FRONT ", "RIGHT ", "BACK ", "LEFT ") & _
+                Format(TrayMeasFlange(side), "0.000")
+        End If
+    Next side
+    TrayNote = TrayNote & vbCrLf & "CORNERS: OBROUND RELIEF " & _
+        Format(TrayRelief, "0.000") & ", WELD GAP " & _
+        Format(TrayMeasGap, "0.000")
+End Function
+
+Private Function TrayRatio() As Long
+    Dim minX As Double
+    Dim minY As Double
+    Dim sizeX As Double
+    Dim sizeY As Double
+
+    TrayFlatSize minX, minY, sizeX, sizeY
+    TrayRatio = 1
+    Do While sizeX * IN_M / TrayRatio > 0.15 Or _
+        sizeY * IN_M / TrayRatio > 0.06
+        TrayRatio = TrayRatio + 1
+        If TrayRatio > 100 Then Exit Do
+    Loop
+End Function
+
+Public Function BuildTrayDrawing( _
+    ByVal swApp As Object, _
+    ByVal partId As String, _
+    ByVal basePath As String) As String
+
+    On Error GoTo Failed
+
+    Dim swModel As SldWorks.ModelDoc2
+    Dim swDraw As SldWorks.DrawingDoc
+    Dim swPlan As SldWorks.View
+    Dim swSide As SldWorks.View
+    Dim swIso As SldWorks.View
+    Dim swFlat As SldWorks.View
+    Dim template As String
+    Dim partPath As String
+    Dim ratio As Long
+    Dim oldInput As Boolean
+    Dim inputChanged As Boolean
+    Dim vOutline As Variant
+    Dim problem As String
+    Dim h As Long
+    Dim x As Double
+    Dim y As Double
+    Dim minX As Double
+    Dim minY As Double
+    Dim sizeX As Double
+    Dim sizeY As Double
+    Dim highest As Double
+
+    mStep = "open template"
+    partPath = basePath & ".SLDPRT"
+    template = swApp.GetUserPreferenceStringValue(swDefaultTemplateDrawing)
+    Set swModel = swApp.NewDocument(template, 12, SHEET_W, SHEET_H)
+    If swModel Is Nothing Then
+        BuildTrayDrawing = "drawing was not created"
+        Exit Function
+    End If
+    Set swDraw = swModel
+    ratio = TrayRatio()
+    swDraw.SetupSheet5 swDraw.GetCurrentSheet.GetName, 12, 13, _
+        1, ratio, False, "", SHEET_W, SHEET_H, "", True
+
+    oldInput = swApp.GetUserPreferenceToggle(swInputDimValOnCreate)
+    swApp.SetUserPreferenceToggle swInputDimValOnCreate, False
+    inputChanged = True
+
+    mStep = "views"
+    Set swPlan = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Front", 0.11, 0.2, 0)
+    Set swSide = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Bottom", 0.11, 0.09, 0)
+    Set swIso = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Isometric", 0.32, 0.195, 0)
+    Set swFlat = swDraw.CreateFlatPatternViewFromModelView3( _
+        partPath, "", 0.32, 0.11, 0, False, True)
+    If swPlan Is Nothing Or swSide Is Nothing Or _
+        swIso Is Nothing Or swFlat Is Nothing Then
+        problem = "a view was not created"
+        GoTo Finish
+    End If
+    swPlan.ScaleRatio = RatioArray(ratio)
+    swSide.ScaleRatio = RatioArray(ratio)
+    swIso.ScaleRatio = RatioArray(ratio * 2)
+    swFlat.ScaleRatio = RatioArray(ratio)
+    swModel.ForceRebuild3 False
+
+    mStep = "turn flat view"
+    problem = LevelTrayFlat(swApp, swModel, swFlat)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "plan dimensions"
+    problem = DimensionSpan(swModel, swDraw, swPlan, 1#, 0#, 0#, _
+        "drawing_length", TrayLength, True)
+    If problem = "" Then problem = DimensionSpan(swModel, swDraw, _
+        swPlan, 0#, 1#, 0#, "drawing_width", TrayWidth, False)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "height dimension"
+    For h = 1 To 4
+        If TrayFlange(h) > highest Then highest = TrayFlange(h)
+    Next h
+    problem = DimensionSpan(swModel, swDraw, swSide, 0#, 0#, 1#, _
+        "drawing_height", highest, False)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "flat dimensions"
+    TrayFlatSize minX, minY, sizeX, sizeY
+    problem = DimensionSpan(swModel, swDraw, swFlat, 1#, 0#, 0#, _
+        "drawing_flat_length", sizeX, True)
+    If problem = "" Then problem = DimensionSpan(swModel, swDraw, _
+        swFlat, 0#, 1#, 0#, "drawing_flat_width", sizeY, False)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "hole numbers"
+    For h = 1 To TrayHoleCount
+        SheetPoint swApp, swFlat, TrayHoleX(h), TrayHoleY(h), x, y
+        AddNote swModel, CStr(h), x - 0.0065, y + 0.0075
+    Next h
+
+    mStep = "etch marks"
+    DrawTrayMarks swApp, swModel, swFlat, ratio
+
+    mStep = "table"
+    problem = TrayHoleTable(swDraw)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "notes"
+    vOutline = swPlan.GetOutline
+    AddNote swModel, "TOP VIEW", vOutline(0), vOutline(1) - 0.004
+    vOutline = swSide.GetOutline
+    AddNote swModel, "FRONT VIEW", vOutline(0), vOutline(1) - 0.004
+    vOutline = swFlat.GetOutline
+    AddNote swModel, "FLAT PATTERN", vOutline(0), vOutline(1) - 0.006
+    AddNote swModel, PartNotes(partId, ratio), 0.235, _
+        INFO_TOP - 0.0051 * InfoRows() - 0.003
+
+    mStep = "information box"
+    problem = InfoTable(swDraw)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "title block"
+    problem = TitleBlock(swDraw, partId)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "border"
+    DrawBox swModel, ratio, 0.01, 0.01, SHEET_W - 0.01, SHEET_H - 0.01
+    DrawBox swModel, ratio, 0.23, 0.01, SHEET_W - 0.01, INFO_TOP
+
+    mStep = "save"
+    swModel.ClearSelection2 True
+    swModel.ForceRebuild3 False
+    swModel.ViewZoomtofit2
+    problem = SaveDrawing(swModel, basePath & ".SLDDRW")
+    If problem = "" Then problem = SaveDrawing(swModel, basePath & ".pdf")
+
+Finish:
+    If inputChanged Then
+        swApp.SetUserPreferenceToggle swInputDimValOnCreate, oldInput
+    End If
+    BuildTrayDrawing = problem
+    Exit Function
+
+Failed:
+    problem = "drawing step " & mStep & ": " & Err.Description
+    Resume Finish
+End Function
+
+' Front side at the bottom, left side on the left, seen
+' from the open side
+Private Function LevelTrayFlat( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim x0 As Double
+    Dim y0 As Double
+    Dim x1 As Double
+    Dim y1 As Double
+    Dim turn As Double
+
+    SheetPoint swApp, swView, 0#, 0#, x0, y0
+    SheetPoint swApp, swView, TrayLength, 0#, x1, y1
+    If Abs(x1 - x0) < 0.000001 Then
+        turn = 1.5707963267949 * Sgn(y1 - y0)
+    Else
+        turn = Atn((y1 - y0) / (x1 - x0))
+        If x1 < x0 Then turn = turn + 3.14159265358979
+    End If
+    If Abs(turn) > 0.0001 Then
+        swView.Angle = swView.Angle - turn
+        swModel.ForceRebuild3 False
+    End If
+
+    SheetPoint swApp, swView, 0#, 0#, x0, y0
+    SheetPoint swApp, swView, 0#, TrayWidth, x1, y1
+    If y1 <= y0 Then LevelTrayFlat = "flat view shows the wrong face"
+End Function
+
+Private Function DimensionSpan( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal swView As SldWorks.View, _
+    ByVal ux As Double, _
+    ByVal uy As Double, _
+    ByVal uz As Double, _
+    ByVal name As String, _
+    ByVal expected As Double, _
+    ByVal above As Boolean) As String
+
+    Dim edge1 As Object
+    Dim edge2 As Object
+    Dim vOutline As Variant
+    Dim value As Double
+
+    If Not ExtremeEdges(ViewEdges(swView), ux, uy, uz, _
+        edge1, edge2, IIf(uz > 0#, 0.5, 1.5)) Then
+        DimensionSpan = name & ": edges not found"
+        Exit Function
+    End If
+    vOutline = swView.GetOutline
+    If above Then
+        value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+            (vOutline(0) + vOutline(2)) / 2#, vOutline(3) + 0.006)
+    Else
+        value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+            vOutline(0) - 0.006, (vOutline(1) + vOutline(3)) / 2#)
+    End If
+    If value < 0# Then
+        DimensionSpan = name & ": dimension failed"
+        Exit Function
+    End If
+    RecordCheck name, expected, value
+End Function
+
+Private Sub DrawTrayMarks( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swView As SldWorks.View, _
+    ByVal ratio As Long)
+
+    Dim swDraw As SldWorks.DrawingDoc
+    Dim side As Long
+    Dim mark As Long
+    Dim n As Long
+    Dim total As Long
+    Dim size As Double
+    Dim s As Double
+    Dim x1 As Double
+    Dim y1 As Double
+    Dim x2 As Double
+    Dim y2 As Double
+    Dim ax(1 To 8) As Double
+    Dim ay(1 To 8) As Double
+    Dim bx(1 To 8) As Double
+    Dim by(1 To 8) As Double
+
+    For side = 1 To 4
+        If TrayFlange(side) > 0# Then
+            TrayBendLine side, x1, y1, x2, y2
+            size = TrayBendLength(side)
+            For mark = 1 To EtchMarkCount(size)
+                total = total + 1
+                s = EtchStart(mark, size) / size
+                SheetPoint swApp, swView, x1 + s * (x2 - x1), _
+                    y1 + s * (y2 - y1), ax(total), ay(total)
+                s = (EtchStart(mark, size) + ETCH_LENGTH) / size
+                SheetPoint swApp, swView, x1 + s * (x2 - x1), _
+                    y1 + s * (y2 - y1), bx(total), by(total)
+            Next mark
+        End If
+    Next side
+
+    Set swDraw = swModel
+    swDraw.ActivateSheet swDraw.GetCurrentSheet.GetName
+    swModel.ClearSelection2 True
+    swModel.SetAddToDB True
+    For n = 1 To total
+        SheetLine swModel, ax(n) * ratio, ay(n) * ratio, _
+            bx(n) * ratio, by(n) * ratio, RGB(255, 0, 255), swLW_THICK4
+    Next n
+    swModel.SetAddToDB False
+    swModel.ClearSelection2 True
+End Sub
+
+Private Function TrayHoleTable( _
+    ByVal swDraw As SldWorks.DrawingDoc) As String
+
+    Dim swTable As SldWorks.TableAnnotation
+    Dim titles As Variant
+    Dim widths As Variant
+    Dim h As Long
+    Dim c As Long
+    Dim d As Double
+    Dim dMax As Double
+    Dim sink As Double
+
+    If TrayHoleCount = 0 Then Exit Function
+    Set swTable = swDraw.InsertTableAnnotation2( _
+        False, 0.24, 0.264, 1, "", TrayHoleCount + 1, 5)
+    If swTable Is Nothing Then
+        TrayHoleTable = "hole table was not created"
+        Exit Function
+    End If
+    widths = Array(0.01, 0.036, 0.066, 0.028, 0.028)
+    titles = Array("NO", "SCREW", "SIZE", "FROM LEFT", "FROM FRONT")
+    For c = 0 To 4
+        swTable.SetColumnWidth c, widths(c), 0
+        swTable.Text(0, c) = titles(c)
+    Next c
+    For h = 1 To TrayHoleCount
+        LookupScrew TrayHoleScrew(h), TrayHoleFit(h), d, dMax, sink
+        swTable.Text(h, 0) = CStr(h)
+        swTable.Text(h, 1) = TrayHoleScrew(h) & " " & _
+            UCase$(TrayHoleFit(h))
+        swTable.Text(h, 2) = Format(d, "0.000")
+        If TraySlotLength(h) > 0# Then
+            swTable.Text(h, 2) = Format(d, "0.000") & " x " & _
+                Format(TraySlotLength(h), "0.000") & " SLOT"
+        End If
+        swTable.Text(h, 3) = Format(TrayHoleX(h), "0.000")
+        swTable.Text(h, 4) = Format(TrayHoleY(h), "0.000")
+    Next h
 End Function

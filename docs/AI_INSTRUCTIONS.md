@@ -5,7 +5,7 @@ You can also copy a file from `specs/` and edit it by hand.
 
 ---
 
-Convert the request into one JSON object. Use the first format for one bend, the second for several bends or any holes. Return only the JSON.
+Convert the request into one JSON object. Use the first format for one bend, the second for several bends or any holes, the third for a tray or box. Return only the JSON.
 
 Rules
 
@@ -63,5 +63,37 @@ Rules
   "hole_count": 2,
   "hole_1": {"leg": 1, "along": 0.75, "across": 1.5, "screw": "#10", "fit": "normal", "head": "plain", "face": "A", "status": "confirmed", "source": "stated in request"},
   "hole_2": {"leg": 5, "along": 0.75, "across": 1.5, "screw": "#10", "fit": "normal", "head": "plain", "face": "A", "status": "confirmed", "source": "stated in request"}
+}
+```
+
+## Optional entries
+
+`tol_linear` and `tol_angle` are general tolerances in inches and degrees. Add them only if the request gives them. Never invent a tolerance.
+
+## Trays
+
+- A rectangular base with 90 degree flanges on 2 to 4 sides. `base_length` and `base_width` are outside sizes.
+- `flanges` holds four outside heights: front, right, back, left. Use 0 for an open side.
+- Corners always get an obround relief. `relief` is its width and `weld_gap` the gap between two neighbouring walls. Leave both out for 0.1.
+- Holes are in the base. `x` runs from the left outside, `y` from the front outside. `head` is `plain` or `slot`. A slot needs `length` and `direction`, `x` or `y`.
+
+```json
+{
+  "part_id": "T-002",
+  "part_type": "tray",
+  "units": "in",
+  "request": "Open tray, 5052-H32 aluminum, 1/8 thick, 1/8 inside radius, outside 10 x 5. Front 1 high, right 2, back 1.5, left open, 0. Obround corner relief 0.1, weld gap 0.1. One 1/4 slot, 1 long, along y, at 2.5 from the left and 2 from the front. One 5/16 clearance hole at 7 and 3.",
+  "base_length": {"value": 10, "status": "confirmed", "source": "stated in request"},
+  "base_width": {"value": 5, "status": "confirmed", "source": "stated in request"},
+  "thickness": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "flanges": {"value": "1, 2, 1.5, 0", "status": "confirmed", "source": "stated in request"},
+  "relief": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "weld_gap": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "material": {"value": "5052-H32", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 2,
+  "hole_1": {"x": 2.5, "y": 2, "screw": "1/4", "fit": "normal", "head": "slot", "length": 1, "direction": "y", "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"x": 7, "y": 3, "screw": "5/16", "fit": "normal", "head": "plain", "status": "confirmed", "source": "stated in request"}
 }
 ```

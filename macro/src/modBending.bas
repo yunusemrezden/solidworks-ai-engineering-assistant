@@ -28,6 +28,10 @@ Private Const RADIUS_BAND As Double = 0.25
 
 Public BBMaterial As String
 
+' General tolerances, 0 if the spec gives none
+Public BBTolLinear As Double
+Public BBTolAngle As Double
+
 ' Read back, inch and pound
 Public BBMeasVolume As Double
 Public BBMeasCut As Double
@@ -141,7 +145,11 @@ Public Function MeasureVolume(ByVal swApp As Object) As Boolean
     If Not IsArray(vMass) Then Exit Function
 
     BBMeasVolume = vMass(3) / 0.0254 ^ 3
-    RecordCheck "volume", ExpectedVolume(), BBMeasVolume
+    If TrayActive Then
+        RecordCheck "volume", TrayVolume(), BBMeasVolume
+    Else
+        RecordCheck "volume", ExpectedVolume(), BBMeasVolume
+    End If
     MeasureVolume = True
 End Function
 

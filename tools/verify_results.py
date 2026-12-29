@@ -220,7 +220,7 @@ def volume_and_cut(spec, flat):
     return volume, cut
 
 
-def check_bending(spec, rows, name):
+def check_bending(spec, rows, name, volume=None):
     """Weight, die, radius, tons and leg lengths, compared with the macro."""
     material = spec.get("material", {}).get("value", "").upper()
     if not material:
@@ -249,7 +249,7 @@ def check_bending(spec, rows, name):
             elif h["head"] == "slot" and h["direction"] == "along":
                 reach = h["length"] / 2
             warnings += abs(along - places[i]) - reach < die / 2 - 1e-6
-        want.append([i + 1, density * volume_and_cut(spec, flat)[0], die, part * die,
+        want.append([i + 1, density * (volume or volume_and_cut(spec, flat)[0]), die, part * die,
                      575 * t * t / die * w / 12 * factor, needed, free,
                      SPRINGBACK[material][0] / 2.1 * part * die / t * abs(b) / 90,
                      SPRINGBACK[material][1] * part * die / t * abs(b) / 90])
@@ -258,6 +258,178 @@ def check_bending(spec, rows, name):
         print(f"{name}: press brake estimate differs, expected {want}, got {rows}")
         return 1
     return 0
+
+
+SIDES = {1: "front", 2: "right", 3: "back", 4: "left"}
+
+
+class Tray:
+    """A tray, calculated from rectangles. The macro walks along the outline instead."""
+
+    def __init__(self, spec):
+        get = lambda key, default=None: spec[key]["value"] if key in spec else default
+        self.spec, self.t, self.r, self.k = spec, get("thickness"), get("inside_radius"), get("k_factor")
+        self.size = get("base_length"), get("base_width")
+        self.relief, self.gap = get("relief", 0.1), get("weld_gap", 0.1)
+        self.height = dict(enumerate((float(x) for x in get("flanges").split(",")), 1))
+        self.start = self.r + self.t                                    # outside to bend start
+        self.bend = math.pi / 2 * (self.r + self.k * self.t)            # bend in the flat sheet
+        self.wall_end = self.t + self.gap / math.sqrt(2)
+        self.corners = [s for s in SIDES if self.height[s] and self.height[s % 4 + 1]]
+        self.step = self.relief / 2                                     # wall widens above the bend
+
+    def length(self, side):
+        return self.size[0 if side % 2 else 1]
+
+    def cut_back(self, side, inside):
+        """Total length lost at the two ends of a side."""
+        return sum(inside for c in ((side - 2) % 4 + 1, side) if c in self.corners)
+
+    def bend_length(self, side):
+        return self.length(side) - self.cut_back(side, self.start + self.relief)
+
+    def reach(self, side):
+        """How far the flat sheet runs past the outside of the folded part."""
+        return self.height[side] + self.bend - 2 * self.start if self.height[side] else 0.0
+
+    def flat(self):
+        return (self.size[0] + self.reach(2) + self.reach(4), self.size[1] + self.reach(1) + self.reach(3))
+
+    def pieces(self):
+        inset = lambda s: self.start if self.height[s] else 0.0
+        base = (self.size[0] - inset(2) - inset(4)) * (self.size[1] - inset(1) - inset(3))
+        # Each relief takes a square from the base, less its rounded corner
+        base -= len(self.corners) * (self.relief ** 2 - (self.relief / 2) ** 2 * (1 - math.pi / 4))
+        bends, walls = 0.0, 0.0
+        for s, h in self.height.items():
+            if h:
+                narrow, wide = self.bend_length(s), self.length(s) - self.cut_back(s, self.wall_end)
+                bends += narrow
+                walls += narrow * self.step + wide * (h - self.start - self.step)
+        return base, bends, walls
+
+    def holes(self):
+        area = around = 0.0
+        for n in range(1, self.spec["hole_count"] + 1):
+            h = self.spec[f"hole_{n}"]
+            d = HOLES[h["screw"], h["fit"]]
+            extra = h["length"] - d if h["head"] == "slot" else 0.0
+            area += math.pi * d * d / 4 + d * extra
+            around += math.pi * d + 2 * extra
+        return area, around
+
+    def volume(self):
+        base, bends, walls = self.pieces()
+        return self.t * (base + bends * math.pi / 2 * (self.r + self.t / 2) + walls - self.holes()[0])
+
+    def cut(self):
+        # Around the flat sheet: a corner notch adds the detours into the relief
+        x, y = self.flat()
+        total = 2 * (x + y) + self.holes()[1]
+        deep = self.start + self.relief - self.wall_end
+        r = self.relief / 2
+        # Per corner: in and out again under both walls, and a quarter arc in place of a square corner
+        total += len(self.corners) * (4 * deep - 2 * r + math.pi / 2 * r)
+        return total
+
+    def bend_lines(self):
+        """Middle of every bend, as two points on the sheet."""
+        off = self.start - self.bend / 2
+        L, W = self.size
+        lines = {}
+        for s in SIDES:
+            if not self.height[s]:
+                continue
+            lose = self.start + self.relief
+            lo = lose if ((s - 2) % 4 + 1 if s < 3 else s) in self.corners else 0.0
+            hi = lose if (s if s < 3 else (s - 2) % 4 + 1) in self.corners else 0.0
+            lines[s] = {1: ((lo, off), (L - hi, off)), 2: ((L - off, lo), (L - off, W - hi)),
+                        3: ((lo, W - off), (L - hi, W - off)), 4: ((off, lo), (off, W - hi))}[s]
+        return lines
+
+    def expected(self):
+        want = {"thickness": self.t, "inside_radius": self.r, "k_factor": self.k,
+                "folded_length": self.size[0], "folded_width": self.size[1],
+                "flat_length": self.flat()[0], "flat_width": self.flat()[1], "flat_thickness": self.t,
+                "drawing_length": self.size[0], "drawing_width": self.size[1],
+                "drawing_height": max(self.height.values()),
+                "drawing_flat_length": self.flat()[0], "drawing_flat_width": self.flat()[1],
+                "volume": self.volume(), "cut_length": self.cut()}
+        for s, h in self.height.items():
+            if h:
+                want[f"flange_{s}_height"], want[f"bend_{s}_angle"], want[f"bend_{s}_radius"] = h, 90, self.r
+        middle = self.start + self.relief / 2
+        for c in self.corners:
+            want[f"corner_{c}_weld_gap"], want[f"corner_{c}_relief_width"] = self.gap, self.relief
+            want[f"corner_{c}_relief_x"] = middle if c > 2 else self.size[0] - middle
+            want[f"corner_{c}_relief_y"] = middle if c in (1, 4) else self.size[1] - middle
+        for n in range(1, self.spec["hole_count"] + 1):
+            h = self.spec[f"hole_{n}"]
+            d = HOLES[h["screw"], h["fit"]]
+            if h["head"] == "slot":
+                want[f"hole_{n}_slot_width"], want[f"hole_{n}_slot_length"] = d, h["length"]
+            else:
+                want[f"hole_{n}_diameter"] = d
+            want[f"hole_{n}_x"], want[f"hole_{n}_y"] = h["x"], h["y"]
+        return want
+
+
+def check_tray_dxf(spec, path, name):
+    if not path.exists():
+        print(f"{name}: flat DXF missing")
+        return 1
+    tray = Tray(spec)
+    size_x, size_y, rounds, lines, arcs = read_dxf(path)
+    bad = 0
+    if max(abs(a - b) for a, b in zip(sorted((size_x, size_y)), sorted(tray.flat()))) > TOL_IN:
+        bad += 1
+        print(f"{name}: DXF size expected {tray.flat()}, got {size_x:.5f} x {size_y:.5f}")
+    cut = sum(math.dist(s[2:4], s[4:6]) for s in lines if s[0] != "ETCH") + sum(a for _, a in arcs)
+    if abs(cut - tray.cut()) > 0.001:
+        bad += 1
+        print(f"{name}: DXF cut length expected {tray.cut():.4f}, got {cut:.4f}")
+
+    marks = []
+    for (x1, y1), (x2, y2) in tray.bend_lines().values():
+        size = math.dist((x1, y1), (x2, y2))
+        starts = [ETCH_MARGIN, size - ETCH_MARGIN - ETCH_LENGTH]
+        if size <= 2 * (ETCH_MARGIN + ETCH_LENGTH):
+            starts = [(size - ETCH_LENGTH) / 2]
+        at = lambda s: complex(x1 + (x2 - x1) * s / size, y1 + (y2 - y1) * s / size)
+        marks += [(at(s), at(s + ETCH_LENGTH)) for s in starts]
+    points = []
+    for n in range(1, spec["hole_count"] + 1):
+        h = spec[f"hole_{n}"]
+        d = HOLES[h["screw"], h["fit"]]
+        half = (h["length"] - d) / 2 if h["head"] == "slot" else 0
+        way = 1j if h.get("direction") == "y" else 1
+        kind = "ARC" if half else "CIRCLE"
+        points += [(kind, d / 2, complex(h["x"], h["y"]) + way * s) for s in ((-half, half) if half else (0,))]
+    middle = tray.start + tray.relief / 2
+    for c in tray.corners:
+        points.append(("ARC", tray.relief / 2, complex(middle if c > 2 else tray.size[0] - middle,
+                                                       middle if c in (1, 4) else tray.size[1] - middle)))
+
+    # The sheet may be turned by quarter turns, never mirrored
+    got = [(complex(*s[2:4]), complex(*s[4:6])) for s in lines if s[0] == "ETCH" and s[1] == "2"]
+    other = sum(s[0] == "ETCH" for s in lines) - len(got)
+    every = [q for s in lines for q in (complex(*s[2:4]), complex(*s[4:6]))]
+    corner = complex(-tray.reach(4), -tray.reach(1))
+    fits = False
+    for turn in (1, 1j, -1, -1j):
+        moved = [q / turn for q in every]
+        shift = corner - complex(min(q.real for q in moved), min(q.imag for q in moved))
+        near = lambda a, b: abs(a - b) < TOL_IN * 1.5
+        real = [(a / turn + shift, b / turn + shift) for a, b in got]
+        centres = [(k, rad, complex(x, y) / turn + shift) for k, x, y, rad in rounds]
+        fits = fits or (len(real) == len(marks) and not other and all(
+            any(near(a, c) and near(b, d) or near(a, d) and near(b, c) for c, d in real) for a, b in marks) and all(
+            any(k == kind and abs(rad - radius) < TOL_IN and near(q, c) for k, rad, c in centres)
+            for kind, radius, q in points) and len(centres) == len(points))
+    if not fits:
+        bad += 1
+        print(f"{name}: DXF, a hole, relief or etched mark is missing, misplaced or mirrored")
+    return bad
 
 
 def read_dxf(path):
@@ -324,9 +496,17 @@ def check_dxf(spec, path, name):
     return bad
 
 
-def check_bent(spec, measured, name):
+def longest_bend(spec):
+    """The bracket that stands for a tray in the press brake estimate."""
+    tray = Tray(spec)
+    heights = [h for h in tray.height.values() if h]
+    return {**spec, "width": {"value": max(tray.bend_length(s) for s, h in tray.height.items() if h)},
+            "legs": {"value": f"{min(tray.size)},{min(heights)}"}, "bends": {"value": "+90"}, "hole_count": 0}
+
+
+def check_bent(spec, measured, name, want=None):
     bad = 0
-    want = expected_bent(spec)
+    want = want or expected_bent(spec)
     for key in sorted(want.keys() | measured.keys()):
         if key not in want or key not in measured:
             bad += 1
@@ -357,6 +537,13 @@ def main(spec_dir, results):
                 print(f'{row["spec"]}: {row["outcome"]} ({row["detail"]})')
                 continue
             spec = json.loads(Path(spec_dir, row["spec"]).read_text())
+            if spec["part_type"] == "tray":
+                tray = Tray(spec)
+                bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"], tray.expected())
+                bad += check_tray_dxf(spec, Path(results).with_name(row["part_id"] + "_flat.dxf"), row["spec"])
+                bad += check_bending(longest_bend(spec), bending.get(row["spec"], []), row["spec"], tray.volume())
+                print(f'{row["spec"]}: checked')
+                continue
             if spec["part_type"] == "bent_bracket":
                 bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"])
                 bad += check_dxf(spec, Path(results).with_name(row["part_id"] + "_flat.dxf"), row["spec"])

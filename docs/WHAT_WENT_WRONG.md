@@ -32,3 +32,6 @@ SOLIDWORKS put the bend lines on the same layer as the outline, only in gray. A 
 
 **A laser would have cut the countersinks as large holes.**
 When the countersink is on the face that the laser sees, SOLIDWORKS also writes its outer circle into the flat pattern. The 0.281 hole of B-007 would have become a 0.531 hole. The files were already published. A new check, which compares the total cut length with the request, failed on its first run and showed the error. The outer circles are now removed.
+
+**A radius that SOLIDWORKS did not use.**
+The first tray had the right sheet metal radius in its settings, and that check passed. But the walls were 0.027 in too short, because the bend call built almost sharp bends. The size checks caught it. Every bend of a tray is now measured on the model itself, not only read from the settings.

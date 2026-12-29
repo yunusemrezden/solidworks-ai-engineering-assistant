@@ -117,6 +117,7 @@ Private Sub RunOneSpec( _
     Dim detail As String
     Dim guessed As String
     Dim bent As Boolean
+    Dim built As Boolean
     Dim startTime As Double
     Dim elapsed As Double
 
@@ -129,9 +130,16 @@ Private Sub RunOneSpec( _
     json = ReadTextFile(specPath)
     partId = SafeId(ReadText(json, "part_id"))
 
+    TrayActive = False
+    BBMeasCut = 0#
+    BBMeasVolume = 0#
     If LCase$(ReadText(json, "part_type")) = "bent_bracket" Then
         bent = True
         guessed = LoadBentSpec(json)
+    ElseIf LCase$(ReadText(json, "part_type")) = "tray" Then
+        bent = True
+        TrayActive = True
+        guessed = LoadTraySpec(json)
     Else
         guessed = LoadSpec(json)
     End If
@@ -143,11 +151,21 @@ Private Sub RunOneSpec( _
     End If
 
     If bent Then
-        detail = CheckBentBracket()
+        If TrayActive Then
+            detail = CheckTray()
+        Else
+            detail = CheckBentBracket()
+        End If
         If detail <> "" Then GoTo Finish
 
         outcome = "FAIL"
-        If BuildBentBracket(swApp, specName, outPath & "\checks.csv") Then
+        If TrayActive Then
+            built = BuildTray(swApp, specName, outPath & "\checks.csv")
+        Else
+            built = BuildBentBracket(swApp, specName, _
+                outPath & "\checks.csv")
+        End If
+        If built Then
             SaveOutputs swApp, outPath & "\" & partId
             BBFailedChecks = ""
             If Not MeasureVolume(swApp) Then
@@ -156,7 +174,10 @@ Private Sub RunOneSpec( _
             End If
             detail = ExportFlatDxf(swApp, _
                 outPath & "\" & partId & "_flat.dxf")
-            If detail = "" Then
+            If detail = "" And TrayActive Then
+                detail = BuildTrayDrawing(swApp, partId, _
+                    outPath & "\" & partId)
+            ElseIf detail = "" Then
                 detail = BuildBentDrawing(swApp, partId, _
                     outPath & "\" & partId)
             End If
@@ -174,6 +195,9 @@ Private Sub RunOneSpec( _
         Else
             detail = "Build or read-back check failed"
             If BBFailNote <> "" Then detail = detail & ": " & BBFailNote
+            If BBFailedChecks <> "" Then
+                detail = detail & ": " & BBFailedChecks
+            End If
         End If
         GoTo Finish
     End If
@@ -324,13 +348,7 @@ Private Function LoadBentSpec(ByVal json As String) As String
     BBKFactor = ReadNumber(json, "k_factor", guessed)
     BBWidth = ReadNumber(json, "width", guessed)
 
-    ' Optional: without a material there is no weight and no
-    ' press brake estimate
-    BBMaterial = ""
-    If InStr(1, json, """material""", vbBinaryCompare) > 0 Then
-        BBMaterial = UCase$(Trim$(ReadField(json, "material", "value")))
-        NoteStatus json, "material", guessed
-    End If
+    ReadOptions json, guessed
 
     NoteStatus json, "legs", guessed
     parts = Split(ReadField(json, "legs", "value"), ",")
@@ -408,6 +426,100 @@ Private Function LoadBentSpec(ByVal json As String) As String
     LoadBentSpec = Trim$(guessed)
 End Function
 
+Private Function HasEntry( _
+    ByVal json As String, _
+    ByVal key As String) As Boolean
+
+    HasEntry = (InStr(1, json, """" & key & """", vbBinaryCompare) > 0)
+End Function
+
+' Optional entries. Without a material there is no weight
+' and no press brake estimate. Tolerances are never assumed.
+Private Sub ReadOptions(ByVal json As String, ByRef guessed As String)
+    BBMaterial = ""
+    BBTolLinear = 0#
+    BBTolAngle = 0#
+    If HasEntry(json, "material") Then
+        BBMaterial = UCase$(Trim$(ReadField(json, "material", "value")))
+        NoteStatus json, "material", guessed
+    End If
+    If HasEntry(json, "tol_linear") Then
+        BBTolLinear = ReadNumber(json, "tol_linear", guessed)
+    End If
+    If HasEntry(json, "tol_angle") Then
+        BBTolAngle = ReadNumber(json, "tol_angle", guessed)
+    End If
+End Sub
+
+Private Function LoadTraySpec(ByVal json As String) As String
+    Dim guessed As String
+    Dim parts() As String
+    Dim key As String
+    Dim text As String
+    Dim i As Long
+
+    If LCase$(ReadText(json, "units")) <> "in" Then
+        Err.Raise 5, , "Only inch specs are supported."
+    End If
+    BBThickness = ReadNumber(json, "thickness", guessed)
+    BBRadius = ReadNumber(json, "inside_radius", guessed)
+    BBKFactor = ReadNumber(json, "k_factor", guessed)
+    TrayLength = ReadNumber(json, "base_length", guessed)
+    TrayWidth = ReadNumber(json, "base_width", guessed)
+    ReadOptions json, guessed
+
+    ' Corners: always an obround relief. 0.1 if not given.
+    TrayRelief = 0.1
+    TrayGap = 0.1
+    If HasEntry(json, "relief") Then
+        TrayRelief = ReadNumber(json, "relief", guessed)
+    End If
+    If HasEntry(json, "weld_gap") Then
+        TrayGap = ReadNumber(json, "weld_gap", guessed)
+    End If
+
+    NoteStatus json, "flanges", guessed
+    parts = Split(ReadField(json, "flanges", "value"), ",")
+    If UBound(parts) <> 3 Then
+        Err.Raise 5, , "Give four flange heights: front, right, back, left."
+    End If
+    For i = 1 To 4
+        text = Trim$(parts(i - 1))
+        If Not IsPlainNumber(text) Then Err.Raise 5, , "Bad flange height."
+        TrayFlange(i) = Val(text)
+    Next i
+
+    text = ReadText(json, "hole_count")
+    If Not IsPlainNumber(text) Then Err.Raise 5, , "Bad hole_count."
+    If Val(text) > 20 Then Err.Raise 5, , "Use up to 20 holes."
+    TrayHoleCount = CLng(Val(text))
+    For i = 1 To TrayHoleCount
+        key = "hole_" & i
+        NoteStatus json, key, guessed
+        TrayHoleX(i) = HoleNumber(json, key, "x")
+        TrayHoleY(i) = HoleNumber(json, key, "y")
+        TrayHoleScrew(i) = ReadField(json, key, "screw")
+        TrayHoleFit(i) = LCase$(ReadField(json, key, "fit"))
+        TraySlotLength(i) = 0#
+        TraySlotAlongY(i) = False
+        Select Case LCase$(ReadField(json, key, "head"))
+            Case "plain"
+            Case "slot"
+                TraySlotLength(i) = HoleNumber(json, key, "length")
+                Select Case LCase$(ReadField(json, key, "direction"))
+                    Case "x"
+                    Case "y"
+                        TraySlotAlongY(i) = True
+                    Case Else
+                        Err.Raise 5, , key & ": direction must be x or y."
+                End Select
+            Case Else
+                Err.Raise 5, , key & ": head must be plain or slot."
+        End Select
+    Next i
+    LoadTraySpec = Trim$(guessed)
+End Function
+
 Private Function HoleNumber( _
     ByVal json As String, _
     ByVal key As String, _
@@ -442,10 +554,12 @@ Private Sub WriteBentReport( _
     AppendLine path, ""
 
     If outcome = "PASS" Or outcome = "FAIL" Then
-        For i = 1 To BBHoleCount
-            AppendLine path, "- " & HoleNote(i)
-        Next i
-        AppendLine path, ""
+        If Not TrayActive Then
+            For i = 1 To BBHoleCount
+                AppendLine path, "- " & HoleNote(i)
+            Next i
+            AppendLine path, ""
+        End If
         AppendLine path, "| Check | Expected | Measured in CAD | Result |"
         AppendLine path, "|---|---|---|---|"
 
@@ -521,7 +635,7 @@ Private Sub WriteBendingReport(ByVal path As String)
         " in, which gives an inside radius of about " & _
         Format(AirBendRadius(), "0.000") & " in"
     AppendLine path, "- Force: about " & Format(BendTons(), "0.0") & _
-        " US tons for each bend"
+        " US tons for " & IIf(TrayActive, "the longest", "each") & " bend"
 
     lines = Split(BendWarnings(), vbCrLf)
     For i = 0 To UBound(lines)
@@ -835,6 +949,7 @@ Public Sub TEST_026A()
     Dim ok As Boolean
 
     Set swApp = Application.SldWorks
+    TrayActive = False
     rootPath = ProjectRoot(swApp)
     If Dir$(rootPath & "\output", vbDirectory) = "" Then
         MkDir rootPath & "\output"
@@ -972,6 +1087,7 @@ Public Sub TEST_026B()
     Dim ok As Boolean
 
     Set swApp = Application.SldWorks
+    TrayActive = False
     rootPath = ProjectRoot(swApp)
     If Dir$(rootPath & "\output", vbDirectory) = "" Then
         MkDir rootPath & "\output"
@@ -1072,6 +1188,7 @@ Public Sub TEST_026C()
     Dim ok As Boolean
 
     Set swApp = Application.SldWorks
+    TrayActive = False
     rootPath = ProjectRoot(swApp)
     If Dir$(rootPath & "\output", vbDirectory) = "" Then
         MkDir rootPath & "\output"
@@ -1145,4 +1262,109 @@ Failed:
 LogOnly:
     AppendLine logPath, "TEST 026C - FAIL while closing: " & _
         Err.Description
+End Sub
+
+' ==========================================
+' TEST 027 - WRONG EXPECTATIONS FOR A TRAY (T-001)
+' ==========================================
+Public Sub TEST_027()
+    On Error GoTo Failed
+
+    Dim swApp As Object
+    Dim rootPath As String
+    Dim outPath As String
+    Dim logPath As String
+    Dim json As String
+    Dim i As Long
+    Dim failures As Long
+    Dim caseName As String
+    Dim wanted As String
+    Dim accepted As Boolean
+    Dim ok As Boolean
+
+    Set swApp = Application.SldWorks
+    rootPath = ProjectRoot(swApp)
+    outPath = rootPath & "\output\" & _
+        Format(Now, "yyyymmdd_hhnnss") & "_TEST_027"
+    MkDir outPath
+    logPath = outPath & "\test_log.txt"
+    If swApp.GetDocumentCount > 0 Then
+        AppendLine logPath, "STOPPED: close all documents first."
+        Exit Sub
+    End If
+
+    json = ReadTextFile(rootPath & "\specs\T-001.json")
+    TrayActive = True
+    LoadTraySpec json
+    If CheckTray() <> "" Then Err.Raise 5, , "T-001 rejected"
+    ok = BuildTray(swApp, "BUILD", outPath & "\checks.csv")
+    AppendLine logPath, "Correct values accepted: " & _
+        IIf(ok, "PASS", "FAIL " & BBFailedChecks & " " & BBFailNote)
+    If Not ok Then
+        failures = failures + 1
+        GoTo Finish
+    End If
+
+    For i = 1 To 8
+        LoadTraySpec json
+        If CheckTray() <> "" Then Err.Raise 5, , "T-001 rejected"
+        Select Case i
+            Case 1
+                caseName = "Tray 0.005 longer"
+                TrayLength = TrayLength + 0.005
+                wanted = "folded_length"
+            Case 2
+                caseName = "Tray 0.005 wider"
+                TrayWidth = TrayWidth + 0.005
+                wanted = "folded_width"
+            Case 3
+                caseName = "Right flange 0.005 higher"
+                TrayFlange(2) = TrayFlange(2) + 0.005
+                wanted = "flange_2_height"
+            Case 4
+                caseName = "Weld gap 0.105 instead of 0.1"
+                TrayGap = 0.105
+                wanted = "corner_1_weld_gap"
+            Case 5
+                caseName = "Relief 0.105 instead of 0.1"
+                TrayRelief = 0.105
+                wanted = "corner_1_relief_width"
+            Case 6
+                caseName = "Hole 1 moved 0.005"
+                TrayHoleX(1) = TrayHoleX(1) + 0.005
+                wanted = "hole_1_x"
+            Case 7
+                caseName = "Hole 2 for a 5/16 screw"
+                TrayHoleScrew(2) = "5/16"
+                wanted = "hole_2_diameter"
+            Case 8
+                caseName = "K-factor 0.40"
+                BBKFactor = 0.4
+                wanted = "k_factor"
+        End Select
+
+        BBFailNote = ""
+        accepted = ReadBackTray(swApp)
+        mFound = Trim$(BBFailedChecks & " " & BBFailNote)
+        ok = (Not accepted) And InStr(mFound, wanted) > 0
+        If Not ok Then failures = failures + 1
+        AppendLine logPath, caseName & ": " & IIf(ok, "PASS", "FAIL") & _
+            " | wanted " & wanted & " | found " & mFound
+    Next i
+
+Finish:
+    On Error GoTo LogOnly
+    CloseGeneratedPart swApp, outPath
+    TrayActive = False
+    AppendLine logPath, "TEST 027 - " & _
+        IIf(failures = 0, "PASS", "FAIL, " & failures & " case(s)")
+    Exit Sub
+
+Failed:
+    AppendLine logPath, "Error " & Err.Number & ": " & Err.Description
+    failures = failures + 1
+    Resume Finish
+
+LogOnly:
+    AppendLine logPath, "TEST 027 - FAIL while closing: " & Err.Description
 End Sub

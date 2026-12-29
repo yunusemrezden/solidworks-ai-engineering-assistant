@@ -1,0 +1,10 @@
+Correct values accepted: PASS
+Tray 0.005 longer: PASS | wanted folded_length | found folded_length corner_1_relief_x corner_2_relief_x flat_length
+Tray 0.005 wider: PASS | wanted folded_width | found folded_width corner_2_relief_y corner_3_relief_y flat_width
+Right flange 0.005 higher: PASS | wanted flange_2_height | found flange_2_height flat_length
+Weld gap 0.105 instead of 0.1: PASS | wanted corner_1_weld_gap | found corner_1_weld_gap corner_2_weld_gap corner_3_weld_gap corner_4_weld_gap
+Relief 0.105 instead of 0.1: PASS | wanted corner_1_relief_width | found corner_1_relief_width corner_1_relief_x corner_1_relief_y corner_2_relief_width corner_2_relief_x corner_2_relief_y corner_3_relief_width corner_3_relief_x corner_3_relief_y corner_4_relief_width corner_4_relief_x corner_4_relief_y
+Hole 1 moved 0.005: PASS | wanted hole_1_x | found hole_1_x
+Hole 2 for a 5/16 screw: PASS | wanted hole_2_diameter | found hole_2_diameter
+K-factor 0.40: PASS | wanted k_factor | found k_factor flat_length flat_width
+TEST 027 - PASS

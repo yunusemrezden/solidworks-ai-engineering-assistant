@@ -1,0 +1,16 @@
+{
+  "part_id": "T-003",
+  "part_type": "tray",
+  "units": "in",
+  "request": "Corner guard, 304 stainless, 1/8 thick, 1/8 inside radius, outside 4 x 4. Only front and right flanges, 1.25 high, the others 0. Obround corner relief 0.1, weld gap 0.1.",
+  "base_length": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "base_width": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "thickness": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "flanges": {"value": "1.25, 1.25, 0, 0", "status": "confirmed", "source": "stated in request"},
+  "relief": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "weld_gap": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "material": {"value": "304", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 0
+}

@@ -498,7 +498,7 @@ End Function
 ' ==========================================
 ' BUILD AND READ BACK
 ' ==========================================
-Private Sub NoteFail(ByVal text As String)
+Public Sub NoteFail(ByVal text As String)
     Debug.Print "BENT BRACKET: " & text
     If BBFailNote <> "" Then BBFailNote = BBFailNote & "; "
     BBFailNote = BBFailNote & text
@@ -556,7 +556,7 @@ Public Function BuildBentBracket( _
     BuildBentBracket = ReadBack(swApp, swModel)
 End Function
 
-Private Sub CloseUnsaved(ByVal swApp As Object)
+Public Sub CloseUnsaved(ByVal swApp As Object)
     Dim swModel As Object
 
     Set swModel = swApp.ActiveDoc
@@ -620,7 +620,7 @@ Private Function CreateProfilePart( _
     Set CreateProfilePart = swModel
 End Function
 
-Private Function LastSketch(ByVal swModel As Object) As Object
+Public Function LastSketch(ByVal swModel As Object) As Object
     Dim swFeat As Object
 
     Set swFeat = swModel.FirstFeature
@@ -669,7 +669,7 @@ Private Sub LegPoint( _
     z = mZ0 + across
 End Sub
 
-Private Function BodyFaces(ByVal swModel As Object) As Variant
+Public Function BodyFaces(ByVal swModel As Object) As Variant
     Dim swPart As SldWorks.PartDoc
     Dim vBodies As Variant
     Dim swBody As Object
@@ -1363,7 +1363,7 @@ Private Function MeasureEnvelope( _
     MeasureEnvelope = (sizeX > 0# And sizeY > 0# And sizeZ > 0#)
 End Function
 
-Private Function BodySpan( _
+Public Function BodySpan( _
     ByVal swBody As SldWorks.Body2, _
     ByVal ux As Double, _
     ByVal uy As Double, _
@@ -1645,6 +1645,23 @@ Public Sub RecordCheck( _
     Check name, expected, measured, TOL_IN
 End Sub
 
+' For the other part modules
+Public Sub StartChecks(ByVal specName As String, ByVal path As String)
+    mSpecName = specName
+    mCheckPath = path
+    BBFailNote = ""
+    ResetChecks
+End Sub
+
+Public Sub ResetChecks()
+    mAllOK = True
+    BBFailedChecks = ""
+End Sub
+
+Public Function ChecksPassed() As Boolean
+    ChecksPassed = mAllOK
+End Function
+
 Public Function HoleSizeText(ByVal h As Long) As String
     HoleSizeText = Format(BBMeasSize(h), "0.000")
     If BBSlotLength(h) > 0# Then
@@ -1687,22 +1704,29 @@ End Function
 
 ' Two marks per bend line, one in the middle of a narrow
 ' part, 0 if there is no room
-Public Function EtchMarkCount() As Long
-    If BBWidth > 2# * (ETCH_MARGIN + ETCH_LENGTH) Then
+Public Function EtchMarkCount( _
+    Optional ByVal lineLength As Double = 0#) As Long
+
+    If lineLength = 0# Then lineLength = BBWidth
+    If lineLength > 2# * (ETCH_MARGIN + ETCH_LENGTH) Then
         EtchMarkCount = 2
-    ElseIf BBWidth >= 2# * ETCH_MARGIN + ETCH_LENGTH - 0.000001 Then
+    ElseIf lineLength >= 2# * ETCH_MARGIN + ETCH_LENGTH - 0.000001 Then
         EtchMarkCount = 1
     End If
 End Function
 
-' Start of a mark, across the width
-Public Function EtchStart(ByVal mark As Long) As Double
-    If EtchMarkCount() = 1 Then
-        EtchStart = (BBWidth - ETCH_LENGTH) / 2#
+' Start of a mark, from one end of the bend line
+Public Function EtchStart( _
+    ByVal mark As Long, _
+    Optional ByVal lineLength As Double = 0#) As Double
+
+    If lineLength = 0# Then lineLength = BBWidth
+    If EtchMarkCount(lineLength) = 1 Then
+        EtchStart = (lineLength - ETCH_LENGTH) / 2#
     ElseIf mark = 1 Then
         EtchStart = ETCH_MARGIN
     Else
-        EtchStart = BBWidth - ETCH_MARGIN - ETCH_LENGTH
+        EtchStart = lineLength - ETCH_MARGIN - ETCH_LENGTH
     End If
 End Function
 

@@ -1,0 +1,16 @@
+{
+  "part_id": "T-004",
+  "part_type": "tray",
+  "units": "in",
+  "request": "Tray, A36 steel, 1/8 thick, 1/8 inside radius, outside 8 x 6, all sides 0.5 high. Obround corner relief 0.1, weld gap 0.1.",
+  "base_length": {"value": 8, "status": "confirmed", "source": "stated in request"},
+  "base_width": {"value": 6, "status": "confirmed", "source": "stated in request"},
+  "thickness": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "flanges": {"value": "0.5, 0.5, 0.5, 0.5", "status": "confirmed", "source": "stated in request"},
+  "relief": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "weld_gap": {"value": 0.1, "status": "confirmed", "source": "stated in request"},
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 0
+}

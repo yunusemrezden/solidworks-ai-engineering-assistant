@@ -2,7 +2,7 @@
 
 **From a written request to a checked sheet metal part, flat pattern and drawing.**
 
-Describe a bracket in plain words. An AI assistant fills in a small form. An engineer approves it. A deterministic VBA macro then builds the part in SOLIDWORKS, reads the finished model back, compares it with the request, and makes the flat pattern DXF and the drawing.
+Describe a bracket or a tray in plain words. An AI assistant fills in a small form. An engineer approves it. A deterministic VBA macro then builds the part in SOLIDWORKS, reads the finished model back, compares it with the request, and makes the flat pattern DXF and the drawing.
 
 The AI never touches the CAD model, and the engineer decides what is right.
 
@@ -22,7 +22,7 @@ That request became [this form](specs/B-007.json), [this drawing](results/B-007.
 
 ## Results
 
-All seventeen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+All twenty-one example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -39,6 +39,10 @@ All seventeen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 | B-011 | Cover, 2 bends down and 1 up, off-centre holes | **PASS** | 11.49975 / 11.49975 |
 | B-012 | Shallow channel, 304 stainless | **PASS**, 3 bending warnings | 4.00000 / 4.00000 |
 | B-013 | Titanium, not in the material table | **REJECTED** | not built |
+| T-001 | Tray, 4 flanges, 4 holes, corner relief and weld gap 0.1 | **PASS** | 10.56549 / 10.56549 |
+| T-002 | Tray, 3 flanges of different height, 1 slot, 1 hole | **PASS** | 11.78274 / 11.78274 |
+| T-003 | Corner guard, 2 flanges, 304 stainless | **PASS**, 1 bending warning | 5.03274 / 5.03274 |
+| T-004 | Tray with flanges that are too short | **REJECTED** | not built |
 | L-001 | L bracket, 10 x 6 base | **PASS** | 7.95387 / 7.95387 |
 | L-002 | L bracket, 4 x 3 base | **PASS** | 5.44096 / 5.44096 |
 | L-003 | "medium gauge", so the thickness is a guess | **BLOCKED** until confirmed | not built |
@@ -50,6 +54,8 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 
 ![B-012: information box with springback, and a bending warning](images/B-012-drawing.png)
 
+![T-001: tray with obround corner reliefs](images/T-001-drawing.png)
+
 ![B-011: flat pattern turned so that most bends go up, with magenta etch marks](images/B-011-drawing.png)
 
 ## How it earns trust
@@ -60,7 +66,7 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
 - **The laser file is checked too.** SOLIDWORKS writes full bend lines on the cut layer. The macro replaces them with short yellow marks on an `ETCH` layer, only on bends that go up, and turns the sheet over if most bends go down. `verify_results.py` then checks the marks and that no hole is mirrored.
 - **It asks whether the part can be bent.** For A36, 304 and 5052-H32 the report gives weight, cut length, die opening, the radius that air bending will really give, and tons, plus a springback range with a first angle to try. It warns when a leg is too short for the die or a hole lies over the die opening ([example](results/B-012_report.md)).
-- **The checks were tested with wrong answers.** Eighteen wrong values, one at a time, for legs, bend angles, holes, countersinks and slots. All 18 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt)).
+- **The checks were tested with wrong answers.** Twenty-six wrong values, one at a time, for legs, bend angles, holes, countersinks, slots, corner reliefs and weld gaps. All 26 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt), [log D](results/TEST_027_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
 ## Set up
@@ -104,8 +110,9 @@ python -m unittest discover tests
 - Bends of 5 to 135 degrees, inch units. The older `l_bracket` type is tested at 90 degrees only.
 - Next to a bend that is not 90 degrees, the leg length is measured in the model and listed in the notes, not dimensioned.
 - Screws #10, 1/4 and 5/16 (ASME B18.2.8 clearance, ASME B18.3 flat heads). Edge distance and countersink depth rules are examples.
-- Drawings and DXF files are made for `bent_bracket` specs, not for the older `l_bracket` type.
-- The drawing has no tolerances or material. An engineer adds them.
+- Drawings and DXF files are made for `bent_bracket` and `tray` specs, not for the older `l_bracket` type.
+- Trays: 90 degree flanges on 2 to 4 sides, holes in the base only. Flanges have no holes, and there are no hems.
+- Tolerances and material appear on the drawing only if the request gives them. The program never invents them.
 - Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.
 - The press brake numbers are air bending rules of thumb for generic dies. Published percentages for 5052 differ between sources.
