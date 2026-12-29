@@ -5,8 +5,11 @@ B-004.json | B-004 | REJECTED | Hole 1: too close to a bend or leg end
 B-005.json | B-005 | PASS | Model and drawing match the spec
 B-006.json | B-006 | REJECTED | Hole 1: too close to a bend or leg end
 B-007.json | B-007 | PASS | Model and drawing match the spec
+B-008.json | B-008 | PASS | Model and drawing match the spec
+B-009.json | B-009 | PASS | Model and drawing match the spec
+B-010.json | B-010 | REJECTED | Leg 4 runs into leg 1
 L-001.json | L-001 | PASS | Measured geometry matches the spec
 L-002.json | L-002 | PASS | Measured geometry matches the spec
 L-003.json | L-003 | BLOCKED | Confirm guessed inputs first: thickness inside_radius
 L-004.json | L-004 | REJECTED | Input outside the supported range
-COMPLETE: 11 specs
+COMPLETE: 14 specs

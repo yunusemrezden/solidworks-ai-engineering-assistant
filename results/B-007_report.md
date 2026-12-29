@@ -13,6 +13,15 @@ Model and drawing match the spec
 | thickness | 0.18750 | 0.18750 | PASS |
 | inside_radius | 0.18750 | 0.18750 | PASS |
 | k_factor | 0.44000 | 0.44000 | PASS |
+| leg_1_length | 2.50000 | 2.50000 | PASS |
+| leg_2_length | 2.50000 | 2.50000 | PASS |
+| leg_3_length | 5.00000 | 5.00000 | PASS |
+| leg_4_length | 2.50000 | 2.50000 | PASS |
+| leg_5_length | 2.50000 | 2.50000 | PASS |
+| bend_1_angle | 90.00000 | 90.00000 | PASS |
+| bend_2_angle | -90.00000 | -90.00000 | PASS |
+| bend_3_angle | -90.00000 | -90.00000 | PASS |
+| bend_4_angle | 90.00000 | 90.00000 | PASS |
 | folded_x | 10.00000 | 10.00000 | PASS |
 | folded_y | 2.68750 | 2.68750 | PASS |
 | folded_width | 4.00000 | 4.00000 | PASS |

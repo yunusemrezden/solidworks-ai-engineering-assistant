@@ -23,3 +23,6 @@ Claude wrote the form for B-007 and called a hole position confirmed, although t
 
 **The first drawing was correct but not usable.**
 Every dimension matched, but the hole table ran off the sheet and two dimensions overlapped. Automatic checks did not see that. A person has to look at the drawing.
+
+**Labels landed on top of the angles.**
+The first drawing with slanted bends passed every check, but the leg labels of B-009 were printed over each other. The first fix had a wrong sign and moved the labels to the crowded side. Both errors were found by looking at the drawing, not by the checks.

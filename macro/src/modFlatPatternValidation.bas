@@ -444,6 +444,14 @@ Public Function MeasureFlatPattern( _
         SetFlatPatternState(swApp, swModel, True) And flatOK
 End Function
 
+Public Function FlattenPart(ByVal swApp As Object) As Boolean
+    FlattenPart = SetFlatPatternState(swApp, swApp.ActiveDoc, False)
+End Function
+
+Public Function RefoldPart(ByVal swApp As Object) As Boolean
+    RefoldPart = SetFlatPatternState(swApp, swApp.ActiveDoc, True)
+End Function
+
 ' ==========================================
 ' TEST 025G - VALIDATORS MUST REJECT
 ' WRONG DIMENSIONS

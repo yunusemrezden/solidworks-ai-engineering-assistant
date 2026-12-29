@@ -1,5 +1,5 @@
 Correct values accepted: PASS
-Last leg 0.1 longer: PASS | wanted folded_y flat_large | found folded_y flat_large
+Last leg 0.1 longer: PASS | wanted leg_4_length folded_y flat_large | found leg_4_length folded_y flat_large
 Part 0.1 wider: PASS | wanted folded_width flat_middle | found folded_width flat_middle
 Hole 1 moved 0.005 along: PASS | wanted hole_1_along | found hole_1_along
 Hole 3 moved 0.005 across: PASS | wanted hole_3_across | found hole_3_across

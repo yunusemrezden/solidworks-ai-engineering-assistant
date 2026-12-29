@@ -22,7 +22,7 @@ That request became [this form](specs/B-007.json), [this drawing](results/B-007.
 
 ## Results
 
-All eleven example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+All fourteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -33,6 +33,9 @@ All eleven example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 | B-005 | Adjustable Z bracket, 3 slots | **PASS** | 6.81549 / 6.81549 |
 | B-006 | Slot too long for its leg | **REJECTED** | not built |
 | B-007 | Hat bracket, 4 bends, 2 slots, 3 holes | **PASS** | 14.44646 / 14.44646 |
+| B-008 | Offset bracket, bends of 45, 45 and 60 degrees | **PASS** | 11.80786 / 11.80786 |
+| B-009 | Hook, bends of 30, 120, 22.5 and 135 degrees | **PASS** | 12.13873 / 12.13873 |
+| B-010 | Triangle that closes on itself | **REJECTED**, leg 4 runs into leg 1 | not built |
 | L-001 | L bracket, 10 x 6 base | **PASS** | 7.95387 / 7.95387 |
 | L-002 | L bracket, 4 x 3 base | **PASS** | 5.44096 / 5.44096 |
 | L-003 | "medium gauge", so the thickness is a guess | **BLOCKED** until confirmed | not built |
@@ -40,13 +43,15 @@ All eleven example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 Reports, STEP files, DXF files and drawings are in [`results/`](results).
 
+![B-009: four bends at four different angles](images/B-009-drawing.png)
+
 ## How it earns trust
 
 - **Every input has a status:** confirmed, estimated or guessed. Nothing is built on a guess until an engineer approves it.
 - **The AI is checked too.** If it calls a value confirmed, the script looks for that number in the request. If it is not there, the value becomes a guess.
-- **The model is measured.** Size, flat size, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
+- **The model is measured.** Size, flat size, every leg length and bend angle, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
-- **The checks were tested with wrong answers.** Fifteen wrong values, one at a time, for bends, holes, countersinks and slots. All 15 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt)).
+- **The checks were tested with wrong answers.** Eighteen wrong values, one at a time, for legs, bend angles, holes, countersinks and slots. All 18 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
 ## Set up
@@ -81,7 +86,8 @@ python -m unittest discover tests
 
 ## Limits
 
-- 90 degree bends only, inch units.
+- Bends of 5 to 135 degrees, inch units. The older `l_bracket` type is tested at 90 degrees only.
+- Next to a bend that is not 90 degrees, the leg length is measured in the model and listed in the notes, not dimensioned.
 - Screws #10, 1/4 and 5/16 (ASME B18.2.8 clearance, ASME B18.3 flat heads). Edge distance and countersink depth rules are examples.
 - Drawings and DXF files are made for `bent_bracket` specs, not for the older `l_bracket` type.
 - The drawing has no tolerances or material. An engineer adds them.

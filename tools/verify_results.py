@@ -3,6 +3,7 @@
 Recalculates every expected size from the original spec files, without using
 any number the macro calculated, and compares it with what CAD measured.
 """
+import cmath
 import csv
 import json
 import math
@@ -44,25 +45,32 @@ HEADS = {"#10": 0.411, "1/4": 0.531, "5/16": 0.656}
 def expected_bent(spec):
     t, r, k, w = (spec[n]["value"] for n in ("thickness", "inside_radius", "k_factor", "width"))
     legs = [float(x) for x in spec["legs"]["value"].split(",")]
-    bends = [int(x) for x in spec["bends"]["value"].split(",")]
+    bends = [float(x) for x in spec["bends"]["value"].split(",")]
 
     # Flat length: neutral line. A left bend has side A on its outside.
+    setback = [(r + t if b > 0 else r) * math.tan(math.radians(abs(b)) / 2) for b in bends]
     flat = sum(legs)
-    for b in bends:
-        side_a = r + t if b > 0 else r
-        flat += math.pi / 2 * (r + k * t) - 2 * side_a
+    for b, s in zip(bends, setback):
+        flat += math.radians(abs(b)) * (r + k * t) - 2 * s
 
-    # Envelope: walk the profile and add the thickness on the left
+    # Envelope: walk the profile, add the thickness on the left and
+    # follow the outside of every bend in small steps
     pos, step, pts = 0j, 1 + 0j, []
     for n, leg in enumerate(legs):
         end = pos + leg * step
-        before = 0 if n == 0 else (r + t if bends[n - 1] > 0 else r)
-        after = 0 if n == len(bends) else (r + t if bends[n] > 0 else r)
+        before = 0 if n == 0 else setback[n - 1]
+        after = 0 if n == len(bends) else setback[n]
         for q in (pos + before * step, end - after * step):
             pts += [q, q + t * step * 1j]
         pos = end
         if n < len(bends):
-            step *= 1j if bends[n] > 0 else -1j
+            side = 1j if bends[n] > 0 else -1j
+            tangent = pos - after * step
+            centre = tangent + side * step * (r + t if bends[n] > 0 else r)
+            for i in range(2001):
+                turned = step * cmath.exp(1j * math.radians(bends[n] * i / 2000))
+                pts.append(centre - side * turned * (r + t))
+            step = turned
 
     want = {
         "thickness": t, "inside_radius": r, "k_factor": k, "folded_width": w,
@@ -85,7 +93,14 @@ def expected_bent(spec):
 
     # Dimensions that SOLIDWORKS measured on the drawing
     for n, leg in enumerate(legs, 1):
-        want[f"drawing_leg_{n}"] = leg
+        want[f"leg_{n}_length"] = leg
+        # Legs next to a slanted bend carry a note, not a dimension
+        if all(abs(b) == 90 for b in bends[max(n - 2, 0):n]):
+            want[f"drawing_leg_{n}"] = leg
+    for n, b in enumerate(bends, 1):
+        want[f"bend_{n}_angle"] = b
+        if abs(b) != 90:
+            want[f"drawing_angle_{n}"] = 180 - abs(b)
     want["drawing_width"] = want["drawing_flat_width"] = w
     want["drawing_flat_length"] = flat
     return want
@@ -153,7 +168,7 @@ def check_bent(spec, measured, name):
             bad += 1
             print(f"{name}: {key} missing from the {'spec' if key not in want else 'model'}")
             continue
-        tol = TOL_DEG if key.endswith("angle") else TOL_IN
+        tol = TOL_DEG if "angle" in key else TOL_IN
         if abs(want[key] - measured[key]) > tol:
             bad += 1
             print(f"{name}: {key} expected {want[key]:.5f}, got {measured[key]:.5f}")

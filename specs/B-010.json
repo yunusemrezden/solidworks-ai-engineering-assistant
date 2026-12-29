@@ -1,0 +1,13 @@
+{
+  "part_id": "B-010",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Closed triangle, 3/16 thick, 3/16 inside radius, 3 wide. Legs 3, 3, 3 and 3, three bends of 120 degrees.",
+  "thickness": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "3, 3, 3, 3", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+120, +120, +120", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 0
+}

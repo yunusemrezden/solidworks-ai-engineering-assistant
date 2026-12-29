@@ -2,14 +2,16 @@ Attribute VB_Name = "modBentBracket"
 Option Explicit
 
 ' ==========================================
-' BENT BRACKET V1.0
-' One profile, any number of +90 / -90 bends,
+' BENT BRACKET V2.0
+' One profile, any number of bends of 5 to 135 deg,
 ' standard screw holes, optional countersinks.
 '
 ' Side A is the sketched face. The material is on
 ' the left of side A when you walk along the profile.
 ' Leg lengths run on side A, sharp corner to sharp
-' corner. "+90" turns left, "-90" turns right.
+' corner. A positive bend turns left, a negative one
+' right. The angle is the bend angle: 0 is flat, 90 is
+' a right angle.
 ' ==========================================
 
 Private Const IN_M As Double = 0.0254
@@ -45,6 +47,7 @@ Public BBSlotLength(1 To 20) As Double
 Public BBSlotAcross(1 To 20) As Boolean
 
 ' Read back from the model, inch
+Public BBMeasLeg(1 To 20) As Double
 Public BBMeasSize(1 To 20) As Double
 Public BBMeasLength(1 To 20) As Double
 Public BBMeasAlong(1 To 20) As Double
@@ -66,6 +69,12 @@ Private mHoleMax(1 To 20) As Double
 Private mSinkDia(1 To 20) As Double
 
 Private mZ0 As Double
+
+' Where to look for the faces of the built part. Kept
+' from the build, so a changed expectation cannot move it.
+Private mFaceStart(1 To 20) As Double
+Private mFaceEnd(1 To 20) As Double
+Private mFaceWidth As Double
 Private mCheckPath As String
 Private mSpecName As String
 Private mAllOK As Boolean
@@ -108,6 +117,17 @@ End Function
 ' ==========================================
 ' CALCULATIONS (NO CAD)
 ' ==========================================
+' Exact at multiples of 90, so right angles stay right
+Private Function CosDeg(ByVal angle As Double) As Double
+    CosDeg = Cos(angle * PI_N / 180#)
+    If Abs(CosDeg) < 0.000000000001 Then CosDeg = 0#
+End Function
+
+Private Function SinDeg(ByVal angle As Double) As Double
+    SinDeg = Sin(angle * PI_N / 180#)
+    If Abs(SinDeg) < 0.000000000001 Then SinDeg = 0#
+End Function
+
 Private Function TanDeg(ByVal angle As Double) As Double
     TanDeg = Tan(angle * PI_N / 180#)
 End Function
@@ -121,15 +141,24 @@ Private Function SideARadius(ByVal bendIndex As Long) As Double
     End If
 End Function
 
-Private Function StraightStart(ByVal leg As Long) As Double
-    If leg > 1 Then StraightStart = SideARadius(leg - 1)
+' Length that a bend takes from the leg, up to the corner
+Private Function Setback(ByVal bendIndex As Long) As Double
+    Setback = SideARadius(bendIndex) * _
+        TanDeg(Abs(BBBend(bendIndex)) / 2#)
 End Function
 
-Private Function StraightEnd(ByVal leg As Long) As Double
+Private Function BendAllowanceOf(ByVal bendIndex As Long) As Double
+    BendAllowanceOf = Abs(BBBend(bendIndex)) * PI_N / 180# * _
+        (BBRadius + BBKFactor * BBThickness)
+End Function
+
+Public Function StraightStart(ByVal leg As Long) As Double
+    If leg > 1 Then StraightStart = Setback(leg - 1)
+End Function
+
+Public Function StraightEnd(ByVal leg As Long) As Double
     StraightEnd = BBLeg(leg)
-    If leg < BBLegCount Then
-        StraightEnd = StraightEnd - SideARadius(leg)
-    End If
+    If leg < BBLegCount Then StraightEnd = StraightEnd - Setback(leg)
 End Function
 
 Public Function ExpectedFlatLength() As Double
@@ -140,8 +169,7 @@ Public Function ExpectedFlatLength() As Double
         total = total + StraightEnd(i) - StraightStart(i)
     Next i
     For i = 1 To BBLegCount - 1
-        total = total + PI_N / 2# * _
-            (BBRadius + BBKFactor * BBThickness)
+        total = total + BendAllowanceOf(i)
     Next i
 
     ExpectedFlatLength = total
@@ -154,7 +182,7 @@ End Function
 
 Private Sub CalculateProfile()
     Dim i As Long
-    Dim oldX As Double
+    Dim heading As Double
 
     mPX(1) = 0#
     mPY(1) = 0#
@@ -163,13 +191,9 @@ Private Sub CalculateProfile()
 
     For i = 1 To BBLegCount
         If i > 1 Then
-            If BBBend(i - 1) > 0# Then
-                mDX(i) = -mDY(i - 1)
-                mDY(i) = mDX(i - 1)
-            Else
-                mDX(i) = mDY(i - 1)
-                mDY(i) = -mDX(i - 1)
-            End If
+            heading = heading + BBBend(i - 1)
+            mDX(i) = CosDeg(heading)
+            mDY(i) = SinDeg(heading)
         End If
         mPX(i + 1) = mPX(i) + BBLeg(i) * mDX(i)
         mPY(i + 1) = mPY(i) + BBLeg(i) * mDY(i)
@@ -190,6 +214,11 @@ Private Sub ExpectedEnvelope( _
     Dim y As Double
     Dim maxX As Double
     Dim maxY As Double
+    Dim sign As Double
+    Dim cx As Double
+    Dim cy As Double
+    Dim ux As Double
+    Dim uy As Double
 
     minX = 1E+30
     minY = 1E+30
@@ -211,9 +240,54 @@ Private Sub ExpectedEnvelope( _
         Next e
     Next i
 
+    ' The outside of a bend can reach further than the legs
+    For i = 1 To BBLegCount - 1
+        sign = 1#
+        If BBBend(i) < 0# Then sign = -1#
+        along = StraightEnd(i)
+        cx = mPX(i) + along * mDX(i) - sign * SideARadius(i) * mDY(i)
+        cy = mPY(i) + along * mDY(i) + sign * SideARadius(i) * mDX(i)
+
+        For s = 0 To 3
+            ux = CosDeg(90# * s)
+            uy = SinDeg(90# * s)
+            If InSweep(i, sign, ux, uy) Then
+                x = cx + (BBRadius + BBThickness) * ux
+                y = cy + (BBRadius + BBThickness) * uy
+                If x < minX Then minX = x
+                If x > maxX Then maxX = x
+                If y < minY Then minY = y
+                If y > maxY Then maxY = y
+            End If
+        Next s
+    Next i
+
     sizeX = maxX - minX
     sizeY = maxY - minY
 End Sub
+
+' True if a direction from the bend centre lies between
+' the two tangent points of bend i
+Private Function InSweep( _
+    ByVal i As Long, _
+    ByVal sign As Double, _
+    ByVal ux As Double, _
+    ByVal uy As Double) As Boolean
+
+    Dim ax As Double
+    Dim ay As Double
+    Dim bx As Double
+    Dim by As Double
+
+    ax = sign * mDY(i)
+    ay = -sign * mDX(i)
+    bx = sign * mDY(i + 1)
+    by = -sign * mDX(i + 1)
+
+    InSweep = (sign * (ax * uy - ay * ux) >= -0.000000001 And _
+        sign * (ux * by - uy * bx) >= -0.000000001 And _
+        ax * ux + ay * uy + bx * ux + by * uy > 0#)
+End Function
 
 ' Returns "" when the part can be made
 Public Function CheckBentBracket() As String
@@ -235,8 +309,9 @@ Public Function CheckBentBracket() As String
     End If
 
     For i = 1 To BBLegCount - 1
-        If Abs(Abs(BBBend(i)) - 90#) > 0.000001 Then
-            CheckBentBracket = "Only +90 and -90 bends are supported"
+        If Abs(BBBend(i)) < 5# Or Abs(BBBend(i)) > 135# Then
+            CheckBentBracket = "Bend " & i & _
+                ": angle must be 5 to 135 degrees"
             Exit Function
         End If
     Next i
@@ -315,7 +390,95 @@ Public Function CheckBentBracket() As String
     Next i
 
     CalculateProfile
-    CheckBentBracket = ""
+    CheckBentBracket = CheckCollision()
+End Function
+
+' Legs that are not neighbours must stay apart. Their
+' middle lines are compared, bend zones are left out.
+Private Function CheckCollision() As String
+    Dim i As Long
+    Dim j As Long
+    Dim ax(1 To 2) As Double
+    Dim ay(1 To 2) As Double
+    Dim bx(1 To 2) As Double
+    Dim by(1 To 2) As Double
+
+    For i = 1 To BBLegCount - 2
+        MiddleLine i, ax, ay
+        For j = i + 2 To BBLegCount
+            MiddleLine j, bx, by
+            If SegmentGap(ax, ay, bx, by) < 1.05 * BBThickness Then
+                CheckCollision = "Leg " & j & " runs into leg " & i
+                Exit Function
+            End If
+        Next j
+    Next i
+End Function
+
+Private Sub MiddleLine( _
+    ByVal leg As Long, _
+    ByRef x() As Double, _
+    ByRef y() As Double)
+
+    Dim e As Long
+    Dim along As Double
+
+    For e = 1 To 2
+        along = StraightStart(leg)
+        If e = 2 Then along = StraightEnd(leg)
+        x(e) = mPX(leg) + along * mDX(leg) - BBThickness / 2# * mDY(leg)
+        y(e) = mPY(leg) + along * mDY(leg) + BBThickness / 2# * mDX(leg)
+    Next e
+End Sub
+
+' Shortest distance between two segments, 0 if they cross
+Private Function SegmentGap( _
+    ByRef ax() As Double, _
+    ByRef ay() As Double, _
+    ByRef bx() As Double, _
+    ByRef by() As Double) As Double
+
+    Dim e As Long
+    Dim gap As Double
+
+    If SideOf(ax, ay, bx(1), by(1)) * SideOf(ax, ay, bx(2), by(2)) < 0# _
+        And SideOf(bx, by, ax(1), ay(1)) * _
+        SideOf(bx, by, ax(2), ay(2)) < 0# Then Exit Function
+
+    SegmentGap = 1E+30
+    For e = 1 To 2
+        gap = PointGap(ax, ay, bx(e), by(e))
+        If gap < SegmentGap Then SegmentGap = gap
+        gap = PointGap(bx, by, ax(e), ay(e))
+        If gap < SegmentGap Then SegmentGap = gap
+    Next e
+End Function
+
+Private Function SideOf( _
+    ByRef x() As Double, _
+    ByRef y() As Double, _
+    ByVal px As Double, _
+    ByVal py As Double) As Double
+
+    SideOf = (x(2) - x(1)) * (py - y(1)) - (y(2) - y(1)) * (px - x(1))
+End Function
+
+Private Function PointGap( _
+    ByRef x() As Double, _
+    ByRef y() As Double, _
+    ByVal px As Double, _
+    ByVal py As Double) As Double
+
+    Dim s As Double
+    Dim dx As Double
+    Dim dy As Double
+
+    dx = x(2) - x(1)
+    dy = y(2) - y(1)
+    s = ((px - x(1)) * dx + (py - y(1)) * dy) / (dx ^ 2 + dy ^ 2)
+    If s < 0# Then s = 0#
+    If s > 1# Then s = 1#
+    PointGap = Sqr((px - x(1) - s * dx) ^ 2 + (py - y(1) - s * dy) ^ 2)
 End Function
 
 ' ==========================================
@@ -369,6 +532,12 @@ Public Function BuildBentBracket( _
     swModel.ForceRebuild3 False
     swModel.ShowNamedView2 "*Isometric", 7
     swModel.ViewZoomtofit2
+
+    For i = 1 To BBLegCount
+        mFaceStart(i) = StraightStart(i)
+        mFaceEnd(i) = StraightEnd(i)
+    Next i
+    mFaceWidth = BBWidth
 
     BuildBentBracket = ReadBack(swApp, swModel)
 End Function
@@ -983,6 +1152,261 @@ Private Function MeasureSink( _
 End Function
 
 ' ==========================================
+' LEGS, BEND ANGLES AND SIZES
+' ==========================================
+
+' Side A face of a leg. The point is close to the bend,
+' where the hole rules keep the metal free.
+Private Function SideAFace( _
+    ByVal swModel As Object, _
+    ByVal leg As Long) As Object
+
+    Dim along As Double
+
+    If leg > 1 Then
+        along = mFaceStart(leg) + BBThickness
+    Else
+        along = mFaceEnd(leg) - BBThickness
+    End If
+    Set SideAFace = FindFace(swModel, leg, along, _
+        mFaceWidth / 2#, "A")
+End Function
+
+' Side A as a line in the XY plane: a point and the
+' direction of travel, both taken from the model
+Private Function SideALine( _
+    ByVal swModel As Object, _
+    ByVal leg As Long, _
+    ByRef px As Double, _
+    ByRef py As Double, _
+    ByRef dx As Double, _
+    ByRef dy As Double) As Boolean
+
+    Dim swFace As Object
+    Dim vNormal As Variant
+    Dim vPlane As Variant
+
+    Set swFace = SideAFace(swModel, leg)
+    If swFace Is Nothing Then Exit Function
+
+    vNormal = swFace.Normal
+    vPlane = swFace.GetSurface.PlaneParams
+    px = vPlane(3) / IN_M
+    py = vPlane(4) / IN_M
+    ' Outward normal of side A points right of the travel
+    dx = -vNormal(1)
+    dy = vNormal(0)
+    SideALine = True
+End Function
+
+Private Function CrossPoint( _
+    ByVal swModel As Object, _
+    ByVal leg1 As Long, _
+    ByVal leg2 As Long, _
+    ByRef x As Double, _
+    ByRef y As Double) As Boolean
+
+    Dim p1 As Double
+    Dim q1 As Double
+    Dim a1 As Double
+    Dim b1 As Double
+    Dim p2 As Double
+    Dim q2 As Double
+    Dim a2 As Double
+    Dim b2 As Double
+    Dim d As Double
+    Dim s As Double
+
+    If Not SideALine(swModel, leg1, p1, q1, a1, b1) Then Exit Function
+    If Not SideALine(swModel, leg2, p2, q2, a2, b2) Then Exit Function
+    d = a1 * b2 - b1 * a2
+    If Abs(d) < 0.001 Then Exit Function
+
+    s = ((p2 - p1) * b2 - (q2 - q1) * a2) / d
+    x = p1 + s * a1
+    y = q1 + s * b1
+    CrossPoint = True
+End Function
+
+' Sharp corner to sharp corner, or to the sheet end
+Private Function MeasureLeg( _
+    ByVal swModel As Object, _
+    ByVal leg As Long, _
+    ByRef length As Double) As Boolean
+
+    Dim x1 As Double
+    Dim y1 As Double
+    Dim x2 As Double
+    Dim y2 As Double
+
+    If leg = 1 Then
+        If Not SheetEnd(swModel, leg, -1#, x1, y1) Then Exit Function
+    Else
+        If Not CrossPoint(swModel, leg - 1, leg, x1, y1) Then Exit Function
+    End If
+    If leg = BBLegCount Then
+        If Not SheetEnd(swModel, leg, 1#, x2, y2) Then Exit Function
+    Else
+        If Not CrossPoint(swModel, leg, leg + 1, x2, y2) Then Exit Function
+    End If
+
+    length = Sqr((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+    MeasureLeg = True
+End Function
+
+' Outermost corner of the side A face along the travel
+Private Function SheetEnd( _
+    ByVal swModel As Object, _
+    ByVal leg As Long, _
+    ByVal sign As Double, _
+    ByRef x As Double, _
+    ByRef y As Double) As Boolean
+
+    Dim swFace As Object
+    Dim swEdge As Object
+    Dim swVertex As Object
+    Dim vEdges As Variant
+    Dim vPoint As Variant
+    Dim px As Double
+    Dim py As Double
+    Dim dx As Double
+    Dim dy As Double
+    Dim s As Double
+    Dim best As Double
+    Dim i As Long
+
+    If Not SideALine(swModel, leg, px, py, dx, dy) Then Exit Function
+    Set swFace = SideAFace(swModel, leg)
+    vEdges = swFace.GetEdges
+    best = -1E+30
+
+    For i = LBound(vEdges) To UBound(vEdges)
+        Set swEdge = vEdges(i)
+        Set swVertex = swEdge.GetStartVertex
+        If Not swVertex Is Nothing Then
+            vPoint = swVertex.GetPoint
+            s = sign * (vPoint(0) * dx + vPoint(1) * dy)
+            If s > best Then
+                best = s
+                x = vPoint(0) / IN_M
+                y = vPoint(1) / IN_M
+                SheetEnd = True
+            End If
+        End If
+    Next i
+End Function
+
+' Signed angle between the side A faces of two legs
+Private Function MeasureBend( _
+    ByVal swModel As Object, _
+    ByVal bendIndex As Long, _
+    ByRef angle As Double) As Boolean
+
+    Dim px As Double
+    Dim py As Double
+    Dim a1 As Double
+    Dim b1 As Double
+    Dim a2 As Double
+    Dim b2 As Double
+    Dim c As Double
+    Dim s As Double
+
+    If Not SideALine(swModel, bendIndex, px, py, a1, b1) Then Exit Function
+    If Not SideALine(swModel, bendIndex + 1, px, py, a2, b2) _
+        Then Exit Function
+
+    c = a1 * a2 + b1 * b2
+    s = a1 * b2 - b1 * a2
+    If Abs(c) < 0.000000001 Then
+        angle = 90# * Sgn(s)
+    Else
+        angle = Atn(s / c) * 180# / PI_N
+        If c < 0# Then angle = angle + 180# * Sgn(s)
+    End If
+    MeasureBend = True
+End Function
+
+' Exact size of the body, rounded bends included
+Private Function MeasureEnvelope( _
+    ByVal swModel As Object, _
+    ByRef sizeX As Double, _
+    ByRef sizeY As Double, _
+    ByRef sizeZ As Double) As Boolean
+
+    Dim swPart As SldWorks.PartDoc
+    Dim swBody As SldWorks.Body2
+    Dim vBodies As Variant
+
+    Set swPart = swModel
+    vBodies = swPart.GetBodies2(0, False)
+    If Not IsArray(vBodies) Then Exit Function
+    If UBound(vBodies) <> LBound(vBodies) Then Exit Function
+    Set swBody = vBodies(LBound(vBodies))
+
+    sizeX = BodySpan(swBody, 1#, 0#, 0#)
+    sizeY = BodySpan(swBody, 0#, 1#, 0#)
+    sizeZ = BodySpan(swBody, 0#, 0#, 1#)
+    MeasureEnvelope = (sizeX > 0# And sizeY > 0# And sizeZ > 0#)
+End Function
+
+Private Function BodySpan( _
+    ByVal swBody As SldWorks.Body2, _
+    ByVal ux As Double, _
+    ByVal uy As Double, _
+    ByVal uz As Double) As Double
+
+    Dim x As Double
+    Dim y As Double
+    Dim z As Double
+    Dim hi As Double
+    Dim lo As Double
+
+    If swBody.GetExtremePoint(ux, uy, uz, x, y, z) = False Then Exit Function
+    hi = x * ux + y * uy + z * uz
+    If swBody.GetExtremePoint(-ux, -uy, -uz, x, y, z) = False _
+        Then Exit Function
+    lo = x * ux + y * uy + z * uz
+    BodySpan = (hi - lo) / IN_M
+End Function
+
+' The flat sheet keeps the direction of the leg that
+' SOLIDWORKS holds fixed: the one in which it is thin.
+Private Function MeasureFlatSize( _
+    ByVal swApp As Object, _
+    ByVal swModel As Object, _
+    ByRef sizeX As Double, _
+    ByRef sizeY As Double, _
+    ByRef sizeZ As Double) As Boolean
+
+    Dim swPart As SldWorks.PartDoc
+    Dim swBody As SldWorks.Body2
+    Dim vBodies As Variant
+    Dim leg As Long
+    Dim thin As Double
+
+    If FlattenPart(swApp) Then
+        Set swPart = swModel
+        vBodies = swPart.GetBodies2(0, False)
+        If IsArray(vBodies) Then
+            Set swBody = vBodies(LBound(vBodies))
+            sizeX = 1E+30
+            For leg = 1 To BBLegCount
+                thin = BodySpan(swBody, -mDY(leg), mDX(leg), 0#)
+                If thin > 0# And thin < sizeX Then
+                    sizeX = thin
+                    sizeY = BodySpan(swBody, mDX(leg), mDY(leg), 0#)
+                End If
+            Next leg
+            sizeZ = BodySpan(swBody, 0#, 0#, 1#)
+            MeasureFlatSize = (sizeY > 0# And sizeZ > 0#)
+        End If
+    End If
+
+    ' Always refold, even after a failed flatten
+    If Not RefoldPart(swApp) Then MeasureFlatSize = False
+End Function
+
+' ==========================================
 ' COMPARE THE MODEL WITH THE SPEC
 ' ==========================================
 Private Sub Check( _
@@ -1024,8 +1448,6 @@ Private Function ReadBack( _
     Dim swFeat As Object
     Dim swData As Object
     Dim swCBA As Object
-    Dim swPart As SldWorks.PartDoc
-    Dim vBox As Variant
     Dim x As Double
     Dim y As Double
     Dim z As Double
@@ -1057,12 +1479,30 @@ Private Function ReadBack( _
     Loop
     If Not found Then Exit Function
 
+    For i = 1 To BBLegCount
+        If Not MeasureLeg(swModel, i, x) Then
+            NoteFail "leg " & i & " not found in model"
+            Exit Function
+        End If
+        Check "leg_" & i & "_length", BBLeg(i), x, TOL_IN
+        BBMeasLeg(i) = x
+    Next i
+    For i = 1 To BBLegCount - 1
+        If Not MeasureBend(swModel, i, angle) Then
+            NoteFail "bend " & i & " not measured"
+            Exit Function
+        End If
+        Check "bend_" & i & "_angle", BBBend(i), angle, TOL_ANGLE
+    Next i
+
     ExpectedEnvelope eX, eY, x, y
-    Set swPart = swModel
-    vBox = swPart.GetPartBox(True)
-    Check "folded_x", eX, Abs(vBox(3) - vBox(0)) / IN_M, TOL_IN
-    Check "folded_y", eY, Abs(vBox(4) - vBox(1)) / IN_M, TOL_IN
-    Check "folded_width", BBWidth, Abs(vBox(5) - vBox(2)) / IN_M, TOL_IN
+    If Not MeasureEnvelope(swModel, x, y, z) Then
+        NoteFail "folded size not measured"
+        Exit Function
+    End If
+    Check "folded_x", eX, x, TOL_IN
+    Check "folded_y", eY, y, TOL_IN
+    Check "folded_width", BBWidth, z, TOL_IN
 
     For i = 1 To BBHoleCount
         If BBSlotLength(i) > 0# Then
@@ -1097,7 +1537,10 @@ Private Function ReadBack( _
 
     ' The flat part lies in the plane of the fixed leg, so
     ' the three sizes are compared from small to large.
-    If Not MeasureFlatPattern(swApp, x, y, z) Then Exit Function
+    If Not MeasureFlatSize(swApp, swModel, x, y, z) Then
+        NoteFail "flat size not measured"
+        Exit Function
+    End If
     eX = BBThickness
     eY = BBWidth
     eZ = ExpectedFlatLength()
@@ -1207,7 +1650,7 @@ Public Function FlatAlong(ByVal h As Long) As Double
 
     For i = 1 To BBHoleLeg(h) - 1
         total = total + StraightEnd(i) - StraightStart(i) + _
-            PI_N / 2# * (BBRadius + BBKFactor * BBThickness)
+            BendAllowanceOf(i)
     Next i
     FlatAlong = total + BBHoleAlong(h) - StraightStart(BBHoleLeg(h))
 End Function

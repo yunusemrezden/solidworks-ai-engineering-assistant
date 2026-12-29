@@ -1,0 +1,5 @@
+Correct values accepted: PASS
+Bend 1 at 45.5 instead of 45: PASS | wanted bend_1_angle flat_large | found bend_1_angle flat_large
+Bend 2 in the wrong direction: PASS | wanted bend_2_angle flat_large | found bend_2_angle flat_large
+Bend 3 given as the inside angle: PASS | wanted bend_3_angle flat_large | found bend_3_angle flat_large
+TEST 026C - PASS

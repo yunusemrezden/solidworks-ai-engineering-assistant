@@ -1,0 +1,17 @@
+{
+  "part_id": "B-008",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Offset bracket, 3/16 thick, 3/16 inside radius, 4 wide. Legs 2.5, 3, 4 and 2.5. Bend up 45 degrees, back down 45, then up 60. One 1/4 slot, 1 inch long, across the first leg, one 5/16 clearance hole in the slope, two 1/4 flat head screws in the third leg.",
+  "thickness": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "2.5, 3, 4, 2.5", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+45, -45, +60", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 4,
+  "hole_1": {"leg": 1, "along": 1, "across": 2, "screw": "1/4", "fit": "normal", "head": "slot", "length": 1, "direction": "across", "face": "A", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_2": {"leg": 2, "along": 1.5, "across": 2, "screw": "5/16", "fit": "normal", "head": "plain", "face": "A", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_3": {"leg": 3, "along": 1.75, "across": 1, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "B", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_4": {"leg": 3, "along": 1.75, "across": 3, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "B", "status": "estimated", "source": "stated in request, position chosen by the AI"}
+}

@@ -1,0 +1,15 @@
+{
+  "part_id": "B-009",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Bracket with four bends, 3/16 thick, 3/16 inside radius, 3 wide. Legs 2, 3, 3.5, 3 and 2. Bend angles: up 30, down 120, up 22.5, up 135. One 5/16 clearance hole in the middle of the second and the third leg.",
+  "thickness": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "2, 3, 3.5, 3, 2", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+30, -120, +22.5, +135", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 2,
+  "hole_1": {"leg": 2, "along": 1.5, "across": 1.5, "screw": "5/16", "fit": "normal", "head": "plain", "face": "A", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_2": {"leg": 3, "along": 1.75, "across": 1.5, "screw": "5/16", "fit": "normal", "head": "plain", "face": "A", "status": "estimated", "source": "stated in request, position chosen by the AI"}
+}

@@ -335,12 +335,14 @@ Private Function LoadBentSpec(ByVal json As String) As String
     End If
     For i = 1 To BBLegCount - 1
         text = Trim$(parts(i - 1))
-        If text = "+90" Then
-            BBBend(i) = 90#
-        ElseIf text = "-90" Then
-            BBBend(i) = -90#
-        Else
-            Err.Raise 5, , "Bends must be +90 or -90."
+        If Not IsPlainNumber(Mid$(text, 2)) Then
+            Err.Raise 5, , "Bends must look like +90 or -45."
+        End If
+        BBBend(i) = Val(Mid$(text, 2))
+        If Left$(text, 1) = "-" Then
+            BBBend(i) = -BBBend(i)
+        ElseIf Left$(text, 1) <> "+" Then
+            Err.Raise 5, , "Bends must look like +90 or -45."
         End If
     Next i
 
@@ -778,7 +780,7 @@ Public Sub TEST_026A()
             Case 1
                 caseName = "Last leg 0.1 longer"
                 BBLeg(4) = BBLeg(4) + 0.1
-                wanted = "folded_y flat_large"
+                wanted = "leg_4_length folded_y flat_large"
             Case 2
                 caseName = "Part 0.1 wider"
                 BBWidth = BBWidth + 0.1
@@ -958,5 +960,99 @@ Failed:
 
 LogOnly:
     AppendLine logPath, "TEST 026B - FAIL while closing: " & _
+        Err.Description
+End Sub
+
+' ==========================================
+' TEST 026C - WRONG BEND ANGLES (B-008)
+' ==========================================
+Public Sub TEST_026C()
+    On Error GoTo Failed
+
+    Dim swApp As Object
+    Dim rootPath As String
+    Dim outPath As String
+    Dim logPath As String
+    Dim json As String
+    Dim i As Long
+    Dim failures As Long
+    Dim caseName As String
+    Dim wanted As String
+    Dim accepted As Boolean
+    Dim ok As Boolean
+
+    Set swApp = Application.SldWorks
+    rootPath = ProjectRoot(swApp)
+    If Dir$(rootPath & "\output", vbDirectory) = "" Then
+        MkDir rootPath & "\output"
+    End If
+    outPath = rootPath & "\output\" & _
+        Format(Now, "yyyymmdd_hhnnss") & "_TEST_026C"
+    MkDir outPath
+    logPath = outPath & "\test_log.txt"
+
+    If swApp.GetDocumentCount > 0 Then
+        AppendLine logPath, "STOPPED: close all documents first."
+        Exit Sub
+    End If
+
+    json = ReadTextFile(rootPath & "\specs\B-008.json")
+    LoadBentSpec json
+    If CheckBentBracket() <> "" Then Err.Raise 5, , "B-008 rejected"
+
+    ok = BuildBentBracket(swApp, "BUILD", outPath & "\checks.csv")
+    AppendLine logPath, "Correct values accepted: " & _
+        IIf(ok, "PASS", "FAIL " & BBFailedChecks & " " & BBFailNote)
+    If Not ok Then
+        failures = failures + 1
+        GoTo Finish
+    End If
+
+    For i = 1 To 3
+        LoadBentSpec json
+        If CheckBentBracket() <> "" Then Err.Raise 5, , "B-008 rejected"
+
+        ' Only the expected angle changes. The flat length
+        ' depends on it, so that check must object as well.
+        Select Case i
+            Case 1
+                caseName = "Bend 1 at 45.5 instead of 45"
+                BBBend(1) = 45.5
+                wanted = "bend_1_angle"
+            Case 2
+                caseName = "Bend 2 in the wrong direction"
+                BBBend(2) = 45#
+                wanted = "bend_2_angle"
+            Case 3
+                caseName = "Bend 3 given as the inside angle"
+                BBBend(3) = 120#
+                wanted = "bend_3_angle"
+        End Select
+
+        mFound = ""
+        accepted = RecheckNamed(swApp)
+        ok = (Not accepted) And InStr(mFound, wanted) > 0 And _
+            InStr(mFound, "flat_large") > 0
+        If Not ok Then failures = failures + 1
+
+        AppendLine logPath, caseName & ": " & _
+            IIf(ok, "PASS", "FAIL") & _
+            " | wanted " & wanted & " flat_large | found " & mFound
+    Next i
+
+Finish:
+    On Error GoTo LogOnly
+    CloseGeneratedPart swApp, outPath
+    AppendLine logPath, "TEST 026C - " & _
+        IIf(failures = 0, "PASS", "FAIL, " & failures & " case(s)")
+    Exit Sub
+
+Failed:
+    AppendLine logPath, "Error " & Err.Number & ": " & Err.Description
+    failures = failures + 1
+    Resume Finish
+
+LogOnly:
+    AppendLine logPath, "TEST 026C - FAIL while closing: " & _
         Err.Description
 End Sub
