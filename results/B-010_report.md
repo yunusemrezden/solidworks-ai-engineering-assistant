@@ -2,4 +2,4 @@
 
 Leg 4 runs into leg 1
 
-Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order. An engineer must approve before fabrication.

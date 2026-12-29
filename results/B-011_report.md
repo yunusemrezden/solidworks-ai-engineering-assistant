@@ -48,6 +48,12 @@ Model and drawing match the spec
 - Force: about 2.1 US tons for each bend
 - No warnings
 
+| Bend | Bend angle | Springback, about | First try, bend to |
+|---|---|---|---|
+| 1 | 90 | 1.4 to 1.9 | 91.6 |
+| 2 | 90 | 1.4 to 1.9 | 91.6 |
+| 3 | 45 | 0.7 to 1.0 | 45.8 |
+
 Air bending rules of thumb. Check them against your own tooling and press brake data.
 
-Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order. An engineer must approve before fabrication.

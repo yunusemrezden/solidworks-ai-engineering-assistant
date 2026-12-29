@@ -46,4 +46,4 @@ Model and drawing match the spec
 - Cut length: 32.4 in, measured in the DXF
 - Material not specified: no weight and no press brake estimate
 
-Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order. An engineer must approve before fabrication.

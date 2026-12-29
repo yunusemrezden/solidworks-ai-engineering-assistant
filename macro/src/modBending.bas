@@ -10,6 +10,10 @@ Option Explicit
 '   factor 1 is mild steel with 60 ksi tensile strength
 ' - the sheet must reach the die shoulders until the
 '   end of the bend
+' - springback in degrees for a 90 degree bend, low:
+'   radius / thickness / 2.1 x material factor, high:
+'   radius / thickness x the upper value from a table.
+'   Other angles in proportion.
 ' A warning does not stop the build. It tells the
 ' engineer what to look at.
 ' ==========================================
@@ -188,6 +192,38 @@ Public Function BendTons() As Double
         BendTons = 575# * BBThickness ^ 2 / DieOpening() / 12# * _
             BBWidth * factor
     End If
+End Function
+
+' Springback of a bend, degrees. Published values differ,
+' so this is a range and not one number.
+Public Function SpringbackLow(ByVal bendIndex As Long) As Double
+    Dim factor As Double
+
+    Select Case BBMaterial
+        Case "A36": factor = 1#
+        Case "304": factor = 3.5
+        Case "5052-H32": factor = 3#
+    End Select
+    SpringbackLow = AirBendRadius() / BBThickness / 2.1 * factor * _
+        Abs(BBBend(bendIndex)) / 90#
+End Function
+
+Public Function SpringbackHigh(ByVal bendIndex As Long) As Double
+    Dim top As Double
+
+    Select Case BBMaterial
+        Case "A36": top = 1#
+        Case "304": top = 3#
+        Case "5052-H32": top = 2#
+    End Select
+    SpringbackHigh = AirBendRadius() / BBThickness * top * _
+        Abs(BBBend(bendIndex)) / 90#
+End Function
+
+' First angle to try: the middle of the springback range
+Public Function BendTarget(ByVal bendIndex As Long) As Double
+    BendTarget = Abs(BBBend(bendIndex)) + (SpringbackLow(bendIndex) + _
+        SpringbackHigh(bendIndex)) / 2#
 End Function
 
 ' Outside length that the die needs, from the corner

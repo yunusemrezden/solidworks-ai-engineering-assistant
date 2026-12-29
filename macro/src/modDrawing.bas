@@ -12,6 +12,9 @@ Option Explicit
 Private Const IN_M As Double = 0.0254
 Private Const SHEET_W As Double = 0.4318
 Private Const SHEET_H As Double = 0.2794
+
+' Top of the information box, metre
+Private Const INFO_TOP As Double = 0.064
 Private Const TOL_M As Double = 0.000003
 
 Private mStep As String
@@ -598,11 +601,16 @@ Public Function BuildBentDrawing( _
     AddNote swModel, "TOP VIEW", vOutline(0), vOutline(1) - 0.004
     vOutline = swFlat.GetOutline
     AddNote swModel, "FLAT PATTERN", vOutline(0), vOutline(1) - 0.006
-    AddNote swModel, PartNotes(partId, ratio), 0.235, 0.047
+    AddNote swModel, PartNotes(partId, ratio), 0.235, _
+        INFO_TOP - 0.0051 * InfoRows() - 0.003
+
+    mStep = "information box"
+    problem = InfoTable(swDraw)
+    If problem <> "" Then GoTo Finish
 
     mStep = "border"
     DrawBox swModel, ratio, 0.01, 0.01, SHEET_W - 0.01, SHEET_H - 0.01
-    DrawBox swModel, ratio, 0.23, 0.01, SHEET_W - 0.01, 0.052
+    DrawBox swModel, ratio, 0.23, 0.01, SHEET_W - 0.01, INFO_TOP
 
     mStep = "save"
     swModel.ClearSelection2 True
@@ -1543,15 +1551,87 @@ Private Function HoleTable(ByVal swDraw As SldWorks.DrawingDoc) As String
     Next h
 End Function
 
-Private Function MaterialNote() As String
-    MaterialNote = "MATERIAL: NOT SPECIFIED"
-    If MaterialKnown() Then
-        MaterialNote = "MATERIAL: " & BBMaterial & "   WEIGHT " & _
-            Format(PartWeight(), "0.00") & " LB"
-        If BendWarnings() <> "" Then
-            MaterialNote = MaterialNote & "   BENDING WARNINGS: SEE REPORT"
+' ==========================================
+' INFORMATION BOX: part data, and springback for every
+' different bend angle
+' ==========================================
+Private Function InfoRows() As Long
+    InfoRows = UBound(DifferentAngles()) + 2
+End Function
+
+Private Function DifferentAngles() As Variant
+    Dim list() As Double
+    Dim n As Long
+    Dim i As Long
+    Dim k As Long
+    Dim known As Boolean
+
+    ReDim list(0 To 0)
+    For i = 1 To BBLegCount - 1
+        known = False
+        For k = 0 To n - 1
+            If Abs(list(k) - Abs(BBBend(i))) < 0.0001 Then known = True
+        Next k
+        If Not known And n < 4 Then
+            ReDim Preserve list(0 To n)
+            list(n) = Abs(BBBend(i))
+            n = n + 1
         End If
+    Next i
+    DifferentAngles = list
+End Function
+
+Private Function InfoTable(ByVal swDraw As SldWorks.DrawingDoc) As String
+    Dim swTable As SldWorks.TableAnnotation
+    Dim angles As Variant
+    Dim titles As Variant
+    Dim widths As Variant
+    Dim c As Long
+    Dim k As Long
+    Dim i As Long
+
+    angles = DifferentAngles()
+    Set swTable = swDraw.InsertTableAnnotation2( _
+        False, 0.23, INFO_TOP, 1, "", InfoRows(), 9)
+    If swTable Is Nothing Then
+        InfoTable = "information box was not created"
+        Exit Function
     End If
+
+    widths = Array(0.023, 0.02, 0.017, 0.021, 0.025, 0.023, _
+        0.015, 0.0283, 0.0195)
+    titles = Array("MATERIAL", "WEIGHT", "THICK", "INSIDE R", _
+        "OUTSIDE R", "K-FACTOR", "BEND", "SPRINGBACK", "BEND TO")
+    For c = 0 To 8
+        swTable.SetColumnWidth c, widths(c), 0
+        swTable.Text(0, c) = titles(c)
+    Next c
+
+    swTable.Text(1, 0) = "-"
+    swTable.Text(1, 1) = "-"
+    If MaterialKnown() Then
+        swTable.Text(1, 0) = BBMaterial
+        swTable.Text(1, 1) = Format(PartWeight(), "0.00") & " LB"
+    End If
+    swTable.Text(1, 2) = Format(BBThickness, "0.0000")
+    swTable.Text(1, 3) = Format(BBRadius, "0.0000")
+    swTable.Text(1, 4) = Format(BBRadius + BBThickness, "0.0000")
+    swTable.Text(1, 5) = Format(BBKFactor, "0.000")
+
+    For k = 0 To UBound(angles)
+        swTable.Text(k + 1, 6) = CStr(angles(k))
+        swTable.Text(k + 1, 7) = "-"
+        swTable.Text(k + 1, 8) = "-"
+        For i = BBLegCount - 1 To 1 Step -1
+            If MaterialKnown() And _
+                Abs(angles(k) - Abs(BBBend(i))) < 0.0001 Then
+                swTable.Text(k + 1, 7) = _
+                    Format(SpringbackLow(i), "0.0") & "-" & _
+                    Format(SpringbackHigh(i), "0.0")
+                swTable.Text(k + 1, 8) = Format(BendTarget(i), "0.0")
+            End If
+        Next i
+    Next k
 End Function
 
 Private Function BendNote() As String
@@ -1569,16 +1649,17 @@ Private Function PartNotes( _
     ByVal partId As String, _
     ByVal ratio As Long) As String
 
-    PartNotes = partId & "   SCALE 1:" & ratio & "   INCHES" & vbCrLf & _
-        "THICKNESS " & Format(BBThickness, "0.0000") & _
-        "   INSIDE RADIUS " & Format(BBRadius, "0.0000") & _
-        "   K-FACTOR " & Format(BBKFactor, "0.000") & vbCrLf & _
-        BendNote() & " LEGS: SIDE A, TO SHARP CORNERS." & _
+    PartNotes = partId & "   SCALE 1:" & ratio & "   INCHES, DEGREES"
+    If BendWarnings() <> "" Then
+        PartNotes = PartNotes & "   BENDING WARNINGS: SEE REPORT"
+    End If
+    PartNotes = PartNotes & vbCrLf & _
+        "SPRINGBACK IS AN ESTIMATE. TRY THE ANGLE ON SCRAP FIRST." & _
+        vbCrLf & BendNote() & " LEGS: SIDE A, TO SHARP CORNERS." & _
         LegNote() & vbCrLf & _
         "ETCH UP BENDS (MAGENTA): " & Format(ETCH_LENGTH, "0.000") & _
         " LONG, " & Format(ETCH_MARGIN, "0.000") & _
         " FROM EDGE. DO NOT CUT." & vbCrLf & _
-        MaterialNote() & vbCrLf & _
         "TOLERANCES: NOT SPECIFIED. ENGINEER APPROVAL REQUIRED " & _
         "BEFORE FABRICATION"
 End Function

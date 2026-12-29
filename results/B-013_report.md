@@ -2,4 +2,4 @@
 
 Material TITANIUM is not in the table
 
-Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order. An engineer must approve before fabrication.

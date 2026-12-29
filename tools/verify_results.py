@@ -195,6 +195,8 @@ def corner(spec, i):
 
 # Density lb/in3, air bend radius as a part of the die opening, tonnage factor
 MATERIALS = {"A36": (0.284, 0.16, 1.0), "304": (0.289, 0.21, 1.4), "5052-H32": (0.097, 0.12, 0.55)}
+# Springback of a 90 degree bend at radius = thickness: formula factor, upper table value
+SPRINGBACK = {"A36": (1.0, 1.0), "304": (3.5, 3.0), "5052-H32": (3.0, 2.0)}
 DIES = (0.25, 0.3125, 0.375, 0.5, 0.625, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6)
 
 
@@ -248,7 +250,9 @@ def check_bending(spec, rows, name):
                 reach = h["length"] / 2
             warnings += abs(along - places[i]) - reach < die / 2 - 1e-6
         want.append([i + 1, density * volume_and_cut(spec, flat)[0], die, part * die,
-                     575 * t * t / die * w / 12 * factor, needed, free])
+                     575 * t * t / die * w / 12 * factor, needed, free,
+                     SPRINGBACK[material][0] / 2.1 * part * die / t * abs(b) / 90,
+                     SPRINGBACK[material][1] * part * die / t * abs(b) / 90])
     want = [row + [warnings] for row in want]
     if len(want) != len(rows) or any(abs(a - b) > TOL_IN for x, y in zip(want, rows) for a, b in zip(x, y)):
         print(f"{name}: press brake estimate differs, expected {want}, got {rows}")

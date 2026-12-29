@@ -48,6 +48,8 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 
 ![B-009: four bends at four different angles](images/B-009-drawing.png)
 
+![B-012: information box with springback, and a bending warning](images/B-012-drawing.png)
+
 ![B-011: flat pattern turned so that most bends go up, with magenta etch marks](images/B-011-drawing.png)
 
 ## How it earns trust
@@ -57,7 +59,7 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 - **The model is measured.** Size, flat size, every leg length and bend angle, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
 - **The laser file is checked too.** SOLIDWORKS writes full bend lines on the cut layer. The macro replaces them with short yellow marks on an `ETCH` layer, only on bends that go up, and turns the sheet over if most bends go down. `verify_results.py` then checks the marks and that no hole is mirrored.
-- **It asks whether the part can be bent.** For A36, 304 and 5052-H32 the report gives weight, cut length, die opening, the radius that air bending will really give, and tons. It warns when a leg is too short for the die or a hole lies over the die opening ([example](results/B-012_report.md)).
+- **It asks whether the part can be bent.** For A36, 304 and 5052-H32 the report gives weight, cut length, die opening, the radius that air bending will really give, and tons, plus a springback range with a first angle to try. It warns when a leg is too short for the die or a hole lies over the die opening ([example](results/B-012_report.md)).
 - **The checks were tested with wrong answers.** Eighteen wrong values, one at a time, for legs, bend angles, holes, countersinks and slots. All 18 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
@@ -91,6 +93,12 @@ python -m unittest discover tests
 
 **Status:** the macro and every result above were run in SOLIDWORKS from the VBA editor. The form check and approval in `make_bracket.py` have automated tests. Starting SOLIDWORKS from that script is new and has not been tested yet.
 
+## Sources
+
+- Screw holes: ASME B18.2.8 and B18.3.
+- Tonnage and die opening: Steve Benson, The Fabricator, [The 4 pillars of press brake tonnage limits](https://www.thefabricator.com/thefabricator/article/bending/the-4-pillars-of-press-brake-tonnage-limits) and [Forming aluminum on the press brake](https://www.thefabricator.com/thefabricator/article/bending/forming-aluminum-on-the-press-brake-bending-soft-not-sharp).
+- Springback: Steve Benson, The Fabricator, [Bending Basics: The hows and whys of springback and springforward](https://www.thefabricator.com/article/bending/bending-basics-the-hows-and-whys-of-springback-and-springforward).
+
 ## Limits
 
 - Bends of 5 to 135 degrees, inch units. The older `l_bracket` type is tested at 90 degrees only.
@@ -101,7 +109,8 @@ python -m unittest discover tests
 - Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.
 - The press brake numbers are air bending rules of thumb for generic dies. Published percentages for 5052 differ between sources.
-- Strength, collisions with the press brake, bend order and springback are not checked. No part has been fabricated and measured yet. An engineer must approve every part before fabrication.
+- Springback is a range from published rules, not a prediction. It does not change the model. [`calibrate.py`](tools/calibrate.py) turns one measured test bend into your own K-factor and overbend angle.
+- Strength, collisions with the press brake and bend order are not checked. No part has been fabricated and measured yet. An engineer must approve every part before fabrication.
 
 ## How AI was used
 

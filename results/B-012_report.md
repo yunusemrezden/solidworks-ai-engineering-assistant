@@ -43,6 +43,11 @@ Model and drawing match the spec. Bending: see warnings
 - WARNING: Bend 1: leg is 0.505 outside and the die needs 0.530
 - WARNING: Bend 2: leg is 0.505 outside and the die needs 0.530
 
+| Bend | Bend angle | Springback, about | First try, bend to |
+|---|---|---|---|
+| 1 | 90 | 2.1 to 3.8 | 92.9 |
+| 2 | 90 | 2.1 to 3.8 | 92.9 |
+
 Air bending rules of thumb. Check them against your own tooling and press brake data.
 
-Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order. An engineer must approve before fabrication.

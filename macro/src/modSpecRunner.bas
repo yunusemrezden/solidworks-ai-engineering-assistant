@@ -468,7 +468,7 @@ Private Sub WriteBentReport( _
     If outcome = "PASS" Then WriteBendingReport path
 
     AppendLine path, "Not checked: strength, collisions with the " & _
-        "press brake, bend order, springback. An engineer must approve before " & _
+        "press brake, bend order. An engineer must approve before " & _
         "fabrication."
 End Sub
 
@@ -485,6 +485,8 @@ Private Sub WriteBendingRow( _
             Num5(PartWeight()) & "," & Num5(DieOpening()) & "," & _
             Num5(AirBendRadius()) & "," & Num5(BendTons()) & "," & _
             Num5(NeededLeg(i)) & "," & Num5(AvailableLeg(i)) & "," & _
+            Num5(SpringbackLow(i)) & "," & _
+            Num5(SpringbackHigh(i)) & "," & _
             CountLines(BendWarnings())
     Next i
 End Sub
@@ -526,6 +528,16 @@ Private Sub WriteBendingReport(ByVal path As String)
         If lines(i) <> "" Then AppendLine path, "- WARNING: " & lines(i)
     Next i
     If BendWarnings() = "" Then AppendLine path, "- No warnings"
+    AppendLine path, ""
+    AppendLine path, "| Bend | Bend angle | Springback, about | " & _
+        "First try, bend to |"
+    AppendLine path, "|---|---|---|---|"
+    For i = 1 To BBLegCount - 1
+        AppendLine path, "| " & i & " | " & Abs(BBBend(i)) & " | " & _
+            Format(SpringbackLow(i), "0.0") & " to " & _
+            Format(SpringbackHigh(i), "0.0") & " | " & _
+            Format(BendTarget(i), "0.0") & " |"
+    Next i
     AppendLine path, ""
     AppendLine path, "Air bending rules of thumb. Check them " & _
         "against your own tooling and press brake data."
