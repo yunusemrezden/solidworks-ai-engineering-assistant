@@ -72,13 +72,77 @@ def expected_bent(spec):
     want.update(zip(("flat_small", "flat_middle", "flat_large"), sorted((t, w, flat))))
     for n in range(1, spec["hole_count"] + 1):
         h = spec[f"hole_{n}"]
-        want[f"hole_{n}_diameter"] = HOLES[h["screw"], h["fit"]]
+        if h["head"] == "slot":
+            want[f"hole_{n}_slot_width"] = HOLES[h["screw"], h["fit"]]
+            want[f"hole_{n}_slot_length"] = h["length"]
+        else:
+            want[f"hole_{n}_diameter"] = HOLES[h["screw"], h["fit"]]
         want[f"hole_{n}_along"] = h["along"]
         want[f"hole_{n}_across"] = h["across"]
         if h["head"] == "countersunk":
             want[f"hole_{n}_sink_diameter"] = HEADS[h["screw"]]
             want[f"hole_{n}_sink_angle"] = h["angle"]
+
+    # Dimensions that SOLIDWORKS measured on the drawing
+    for n, leg in enumerate(legs, 1):
+        want[f"drawing_leg_{n}"] = leg
+    want["drawing_width"] = want["drawing_flat_width"] = w
+    want["drawing_flat_length"] = flat
     return want
+
+
+def read_dxf(path):
+    """Return the size of the drawing in inch, and all circles and arcs."""
+    lines = path.read_text(errors="replace").splitlines()
+    pairs = [(lines[i].strip(), lines[i + 1].strip()) for i in range(0, len(lines) - 1, 2)]
+    scale, items, inside = 1.0, [], False
+    for i, (code, value) in enumerate(pairs):
+        if value == "$INSUNITS":
+            scale = {"1": 1.0, "4": 1 / 25.4, "5": 1 / 2.54, "6": 1 / 0.0254}.get(pairs[i + 1][1], 1.0)
+        if code == "2" and pairs[i - 1] == ("0", "SECTION"):
+            inside = value == "ENTITIES"
+        if inside and code == "0":
+            items.append((value, []))
+        elif inside and items:
+            items[-1][1].append((code, value))
+    xs, ys, rounds = [], [], []
+    for kind, data in items:
+        num = lambda c: [float(v) * scale for k, v in data if k == c]
+        if kind == "LINE":
+            xs += num("10") + num("11")
+            ys += num("20") + num("21")
+        elif kind in ("LWPOLYLINE", "VERTEX"):
+            xs += num("10")
+            ys += num("20")
+        elif kind in ("CIRCLE", "ARC"):
+            rounds.append((kind, num("10")[0], num("20")[0], num("40")[0]))
+    return max(xs) - min(xs), max(ys) - min(ys), rounds
+
+
+def check_dxf(spec, path, name):
+    if not path.exists():
+        print(f"{name}: flat DXF missing")
+        return 1
+    want = expected_bent(spec)
+    size_x, size_y, rounds = read_dxf(path)
+    bad = 0
+    pair = sorted((size_x, size_y))
+    for got, target in zip(pair, sorted((want["drawing_flat_width"], want["drawing_flat_length"]))):
+        if abs(got - target) > TOL_IN:
+            bad += 1
+            print(f"{name}: DXF size expected {target:.5f}, got {got:.5f}")
+    for n in range(1, spec["hole_count"] + 1):
+        h = spec[f"hole_{n}"]
+        radius = HOLES[h["screw"], h["fit"]] / 2
+        kind = "ARC" if h["head"] == "slot" else "CIRCLE"
+        same = sum(1 for k, _, _, r in rounds if k == kind and abs(r - radius) < TOL_IN)
+        needed = sum((2 if o["head"] == "slot" else 1) for o in
+                     (spec[f"hole_{m}"] for m in range(1, spec["hole_count"] + 1))
+                     if (o["screw"], o["fit"], o["head"] == "slot") == (h["screw"], h["fit"], h["head"] == "slot"))
+        if same < needed:
+            bad += 1
+            print(f"{name}: DXF is missing the outline of hole {n}")
+    return bad
 
 
 def check_bent(spec, measured, name):
@@ -111,6 +175,7 @@ def main(spec_dir, results):
             spec = json.loads(Path(spec_dir, row["spec"]).read_text())
             if spec["part_type"] == "bent_bracket":
                 bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"])
+                bad += check_dxf(spec, Path(results).with_name(row["part_id"] + "_flat.dxf"), row["spec"])
                 print(f'{row["spec"]}: checked')
                 continue
             for name, want in expected(spec).items():

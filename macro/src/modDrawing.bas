@@ -1,0 +1,894 @@
+Attribute VB_Name = "modDrawing"
+Option Explicit
+
+' ==========================================
+' DRAWING AND FLAT PATTERN DXF V1.0
+' Works on the saved bent bracket. The dimensions
+' are real SOLIDWORKS dimensions between model
+' edges. Each value is read back and compared with
+' the spec, like every other check.
+' ==========================================
+
+Private Const IN_M As Double = 0.0254
+Private Const SHEET_W As Double = 0.4318
+Private Const SHEET_H As Double = 0.2794
+Private Const TOL_M As Double = 0.000003
+
+Private mStep As String
+
+' Some SOLIDWORKS calls return 1 for True. In VBA, Not 1
+' is -2, which counts as True, so this module compares
+' with False and never writes Not before an API call.
+
+' ==========================================
+' FLAT PATTERN DXF (geometry and bend lines)
+' ==========================================
+Public Function ExportFlatDxf( _
+    ByVal swApp As Object, _
+    ByVal dxfPath As String) As String
+
+    Dim swModel As SldWorks.ModelDoc2
+    Dim swPart As SldWorks.PartDoc
+    Dim result As Boolean
+
+    Set swModel = swApp.ActiveDoc
+    Set swPart = swModel
+
+    result = swPart.ExportToDWG2(dxfPath, swModel.GetPathName, _
+        1, True, Empty, False, False, 5, Empty)
+
+    If result = False Or Dir$(dxfPath) = "" Then
+        ExportFlatDxf = "flat pattern DXF was not written"
+    End If
+End Function
+
+' ==========================================
+' DRAWING, returns "" or what went wrong
+' ==========================================
+Public Function BuildBentDrawing( _
+    ByVal swApp As Object, _
+    ByVal partId As String, _
+    ByVal basePath As String) As String
+
+    On Error GoTo Failed
+
+    Dim swModel As SldWorks.ModelDoc2
+    Dim swDraw As SldWorks.DrawingDoc
+    Dim swFront As SldWorks.View
+    Dim swTop As SldWorks.View
+    Dim swIso As SldWorks.View
+    Dim swFlat As SldWorks.View
+    Dim template As String
+    Dim partPath As String
+    Dim ratio As Long
+    Dim oldInput As Boolean
+    Dim inputChanged As Boolean
+    Dim vOutline As Variant
+    Dim problem As String
+
+    mStep = "open template"
+    partPath = basePath & ".SLDPRT"
+    template = swApp.GetUserPreferenceStringValue(swDefaultTemplateDrawing)
+    If template = "" Then
+        BuildBentDrawing = "no default drawing template"
+        Exit Function
+    End If
+
+    Set swModel = swApp.NewDocument(template, 12, SHEET_W, SHEET_H)
+    If swModel Is Nothing Then
+        BuildBentDrawing = "drawing was not created"
+        Exit Function
+    End If
+    Set swDraw = swModel
+
+    ' Plain sheet: no company title block from the template
+    mStep = "sheet setup"
+    ratio = DrawingRatio()
+    swDraw.SetupSheet5 swDraw.GetCurrentSheet.GetName, 12, 13, _
+        1, ratio, False, "", SHEET_W, SHEET_H, "", True
+
+    oldInput = swApp.GetUserPreferenceToggle(swInputDimValOnCreate)
+    swApp.SetUserPreferenceToggle swInputDimValOnCreate, False
+    inputChanged = True
+
+    mStep = "views"
+    Set swFront = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Front", 0.11, 0.085, 0)
+    Set swTop = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Top", 0.11, 0.2, 0)
+    Set swIso = swDraw.CreateDrawViewFromModelView3( _
+        partPath, "*Isometric", 0.32, 0.19, 0)
+    Set swFlat = swDraw.CreateFlatPatternViewFromModelView3( _
+        partPath, "", 0.32, 0.11, 0, False, False)
+
+    If swFront Is Nothing Or swTop Is Nothing Or _
+        swIso Is Nothing Or swFlat Is Nothing Then
+        problem = "a view was not created"
+        GoTo Finish
+    End If
+
+    swFront.ScaleRatio = RatioArray(ratio)
+    swTop.ScaleRatio = RatioArray(ratio)
+    swIso.ScaleRatio = RatioArray(ratio * 2)
+    If BBHoleCount > 7 Then swIso.SetVisible False, True
+    swFlat.ScaleRatio = RatioArray(ratio)
+    swModel.ForceRebuild3 False
+
+    ' Lay the flat pattern on its long side
+    mStep = "turn flat view"
+    vOutline = swFlat.GetOutline
+    If vOutline(3) - vOutline(1) > vOutline(2) - vOutline(0) Then
+        swFlat.Angle = 1.5707963267949
+        swModel.ForceRebuild3 False
+    End If
+
+    LegOneLeft swApp, swModel, swFlat
+
+    mStep = "leg dimensions"
+    problem = DimensionLegs(swApp, swModel, swDraw, swFront)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "width dimension"
+    problem = DimensionWidth(swModel, swDraw, swTop)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "flat dimensions"
+    problem = DimensionFlat(swModel, swDraw, swFlat)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "hole numbers"
+    problem = NumberFlatHoles(swApp, swModel, swFlat)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "table"
+    problem = HoleTable(swDraw)
+    If problem <> "" Then GoTo Finish
+
+    mStep = "notes"
+    vOutline = swFront.GetOutline
+    AddNote swModel, "SIDE VIEW", vOutline(0), vOutline(1) - 0.022
+    vOutline = swTop.GetOutline
+    AddNote swModel, "TOP VIEW", vOutline(0), vOutline(1) - 0.004
+    vOutline = swFlat.GetOutline
+    AddNote swModel, "FLAT PATTERN", vOutline(0), vOutline(1) - 0.006
+    AddNote swModel, PartNotes(partId, ratio), 0.235, 0.047
+
+    mStep = "border"
+    DrawBox swModel, ratio, 0.01, 0.01, SHEET_W - 0.01, SHEET_H - 0.01
+    DrawBox swModel, ratio, 0.23, 0.01, SHEET_W - 0.01, 0.052
+
+    mStep = "save"
+    swModel.ClearSelection2 True
+    swModel.ForceRebuild3 False
+    swModel.ViewZoomtofit2
+    problem = SaveDrawing(swModel, basePath & ".SLDDRW")
+    If problem = "" Then problem = SaveDrawing(swModel, basePath & ".pdf")
+
+Finish:
+    If inputChanged Then
+        swApp.SetUserPreferenceToggle swInputDimValOnCreate, oldInput
+    End If
+    BuildBentDrawing = problem
+    Exit Function
+
+Failed:
+    problem = "drawing step " & mStep & ": " & Err.Description
+    Resume Finish
+End Function
+
+Private Function RatioArray(ByVal ratio As Long) As Variant
+    Dim r(0 To 1) As Double
+
+    r(0) = 1#
+    r(1) = ratio
+    RatioArray = r
+End Function
+
+' 1:1, 1:2, 1:3 ... until every view fits its area
+Private Function DrawingRatio() As Long
+    Dim sizeX As Double
+    Dim sizeY As Double
+    Dim flatL As Double
+    Dim r As Long
+
+    BentEnvelope sizeX, sizeY
+    flatL = ExpectedFlatLength()
+    r = 1
+
+    Do While sizeX * IN_M / r > 0.14 Or sizeY * IN_M / r > 0.075 Or _
+        BBWidth * IN_M / r > 0.06 Or flatL * IN_M / r > 0.16
+        r = r + 1
+        If r > 100 Then Exit Do
+    Loop
+
+    DrawingRatio = r
+End Function
+
+Private Function ViewEdges(ByVal swView As SldWorks.View) As Variant
+    Dim vComps As Variant
+
+    vComps = swView.GetVisibleComponents
+    If IsArray(vComps) Then
+        ViewEdges = swView.GetVisibleEntities2(vComps(LBound(vComps)), 1)
+    Else
+        ViewEdges = swView.GetVisibleEntities2(Nothing, 1)
+    End If
+End Function
+
+Private Function EdgeEnds( _
+    ByVal swEdge As SldWorks.Edge, _
+    ByRef a As Variant, _
+    ByRef b As Variant) As Boolean
+
+    Dim swCurve As SldWorks.Curve
+    Dim swV1 As SldWorks.Vertex
+    Dim swV2 As SldWorks.Vertex
+
+    Set swCurve = swEdge.GetCurve
+    If swCurve Is Nothing Then Exit Function
+    If swCurve.IsLine = False Then Exit Function
+    Set swV1 = swEdge.GetStartVertex
+    Set swV2 = swEdge.GetEndVertex
+    If swV1 Is Nothing Or swV2 Is Nothing Then Exit Function
+
+    a = swV1.GetPoint
+    b = swV2.GetPoint
+    EdgeEnds = True
+End Function
+
+' Dimension between two edges. Returns the measured
+' value in inch, or -1 when it was not created.
+Private Function AddDim( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal swView As SldWorks.View, _
+    ByVal edge1 As Object, _
+    ByVal edge2 As Object, _
+    ByVal x As Double, _
+    ByVal y As Double) As Double
+
+    Dim swDisp As SldWorks.DisplayDimension
+    Dim swDim As SldWorks.Dimension
+    Dim swAnn As SldWorks.Annotation
+
+    AddDim = -1#
+    swDraw.ActivateView swView.Name
+    swModel.ClearSelection2 True
+
+    If swView.SelectEntity(edge1, False) = False Then Exit Function
+    If swView.SelectEntity(edge2, True) = False Then Exit Function
+
+    Set swDisp = swModel.AddDimension2(x, y, 0#)
+    If swDisp Is Nothing Then Exit Function
+
+    swDisp.SetPrecision3 3, 3, 3, 3
+    Set swAnn = swDisp.GetAnnotation
+    swAnn.Color = 0
+    Set swDim = swDisp.GetDimension2(0)
+    AddDim = Abs(swDim.SystemValue) / IN_M
+    swModel.ClearSelection2 True
+End Function
+
+' ==========================================
+' SIDE VIEW: one dimension for each leg.
+' A leg runs between the side A lines of its two
+' neighbours, or to the end of the sheet.
+' ==========================================
+Private Function DimensionLegs( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim vEdges As Variant
+    Dim leg As Long
+    Dim edge1 As Object
+    Dim edge2 As Object
+    Dim px As Double
+    Dim py As Double
+    Dim dx As Double
+    Dim dy As Double
+    Dim sx As Double
+    Dim sy As Double
+    Dim offset As Double
+    Dim outX As Double
+    Dim outY As Double
+    Dim minX As Double
+    Dim minY As Double
+    Dim sizeX As Double
+    Dim sizeY As Double
+    Dim value As Double
+
+    BentEnvelope sizeX, sizeY
+    BentCorner minX, minY
+    vEdges = ViewEdges(swView)
+    If Not IsArray(vEdges) Then
+        DimensionLegs = "side view has no edges"
+        Exit Function
+    End If
+
+    For leg = 1 To BBLegCount
+        LegGeometry leg, px, py, dx, dy
+
+        If leg = 1 Then
+            Set edge1 = EndEdge(vEdges, 1, 0#)
+        Else
+            Set edge1 = SideAEdge(vEdges, leg - 1)
+        End If
+        If leg = BBLegCount Then
+            Set edge2 = EndEdge(vEdges, leg, BBLeg(leg))
+        Else
+            Set edge2 = SideAEdge(vEdges, leg + 1)
+        End If
+
+        If edge1 Is Nothing Or edge2 Is Nothing Then
+            DimensionLegs = "edges for leg " & leg & " not found"
+            Exit Function
+        End If
+
+        ' Text goes to the outside of the profile, the leg
+        ' number to the inside.
+        SheetPoint swApp, swView, px + dx * BBLeg(leg) / 2#, _
+            py + dy * BBLeg(leg) / 2#, sx, sy
+        outX = 0#
+        outY = 0#
+        If Abs(dy) > 0.5 Then
+            outX = 1#
+            If px < minX + sizeX / 2# - 0.001 Then outX = -1#
+        Else
+            outY = 1#
+            If py < minY + sizeY / 2# - 0.001 Then outY = -1#
+        End If
+        value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+            sx + outX * 0.021, sy + outY * 0.012)
+        If value < 0# Then
+            DimensionLegs = "dimension for leg " & leg & " failed"
+            Exit Function
+        End If
+        RecordCheck "drawing_leg_" & leg, BBLeg(leg), value
+
+        ' A note is placed by its upper left corner
+        If outX <> 0# Then
+            offset = -0.009
+            If outX < 0# Then offset = 0.004
+            AddNote swModel, "L" & leg, sx + offset, sy + 0.008
+        Else
+            offset = -0.004
+            If outY < 0# Then offset = 0.008
+            AddNote swModel, "L" & leg, sx - 0.003, sy + offset
+        End If
+    Next leg
+End Function
+
+Private Sub SheetPoint( _
+    ByVal swApp As Object, _
+    ByVal swView As SldWorks.View, _
+    ByVal x As Double, _
+    ByVal y As Double, _
+    ByRef sx As Double, _
+    ByRef sy As Double)
+
+    Dim swPoint As Object
+    Dim coords(0 To 2) As Double
+    Dim vPoint As Variant
+
+    coords(0) = x * IN_M
+    coords(1) = y * IN_M
+    vPoint = coords
+    Set swPoint = swApp.GetMathUtility.CreatePoint((vPoint))
+    Set swPoint = swPoint.MultiplyTransform(swView.ModelToViewTransform)
+    vPoint = swPoint.ArrayData
+    sx = vPoint(0)
+    sy = vPoint(1)
+End Sub
+
+' Longest edge on the side A line of a leg
+Private Function SideAEdge( _
+    ByVal vEdges As Variant, _
+    ByVal leg As Long) As Object
+
+    Dim i As Long
+    Dim a As Variant
+    Dim b As Variant
+    Dim px As Double
+    Dim py As Double
+    Dim dx As Double
+    Dim dy As Double
+    Dim length As Double
+    Dim best As Double
+
+    LegGeometry leg, px, py, dx, dy
+    px = px * IN_M
+    py = py * IN_M
+
+    For i = LBound(vEdges) To UBound(vEdges)
+        If EdgeEnds(vEdges(i), a, b) Then
+            ' Both ends on the line, edge parallel to the leg
+            If Abs((a(0) - px) * dy - (a(1) - py) * dx) < TOL_M And _
+                Abs((b(0) - px) * dy - (b(1) - py) * dx) < TOL_M Then
+                length = Abs((b(0) - a(0)) * dx + (b(1) - a(1)) * dy)
+                If length > best + TOL_M And OnLeg(leg, a, b) Then
+                    best = length
+                    Set SideAEdge = vEdges(i)
+                End If
+            End If
+        End If
+    Next i
+End Function
+
+' Another leg can lie on the same line, so the middle
+' of the edge must be within this leg.
+Private Function OnLeg( _
+    ByVal leg As Long, _
+    ByVal a As Variant, _
+    ByVal b As Variant) As Boolean
+
+    Dim px As Double
+    Dim py As Double
+    Dim dx As Double
+    Dim dy As Double
+    Dim along As Double
+
+    LegGeometry leg, px, py, dx, dy
+    along = ((a(0) + b(0)) / 2# / IN_M - px) * dx + _
+        ((a(1) + b(1)) / 2# / IN_M - py) * dy
+    OnLeg = (along > 0# And along < BBLeg(leg))
+End Function
+
+' Edge across the thickness at the end of the sheet
+Private Function EndEdge( _
+    ByVal vEdges As Variant, _
+    ByVal leg As Long, _
+    ByVal along As Double) As Object
+
+    Dim i As Long
+    Dim a As Variant
+    Dim b As Variant
+    Dim px As Double
+    Dim py As Double
+    Dim dx As Double
+    Dim dy As Double
+    Dim t As Double
+
+    LegGeometry leg, px, py, dx, dy
+
+    For i = LBound(vEdges) To UBound(vEdges)
+        If EdgeEnds(vEdges(i), a, b) Then
+            If Abs((a(0) / IN_M - px) * dx + (a(1) / IN_M - py) * dy _
+                - along) < 0.0001 And _
+                Abs((b(0) / IN_M - px) * dx + (b(1) / IN_M - py) * dy _
+                - along) < 0.0001 Then
+                t = Abs((b(0) - a(0)) * dy - (b(1) - a(1)) * dx) / IN_M
+                If Abs(t - BBThickness) < 0.0001 Then
+                    ' The near corner must be on this leg
+                    If Abs(-(a(0) / IN_M - px) * dy + _
+                        (a(1) / IN_M - py) * dx) < BBThickness + 0.0001 Then
+                        Set EndEdge = vEdges(i)
+                        Exit Function
+                    End If
+                End If
+            End If
+        End If
+    Next i
+End Function
+
+' ==========================================
+' TOP VIEW: part width, along model Z
+' ==========================================
+Private Function DimensionWidth( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim edge1 As Object
+    Dim edge2 As Object
+    Dim vOutline As Variant
+    Dim value As Double
+
+    If Not ExtremeEdges(ViewEdges(swView), 2, edge1, edge2) Then
+        DimensionWidth = "width edges not found"
+        Exit Function
+    End If
+
+    vOutline = swView.GetOutline
+    value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+        vOutline(0) - 0.006, (vOutline(1) + vOutline(3)) / 2#)
+    If value < 0# Then
+        DimensionWidth = "width dimension failed"
+        Exit Function
+    End If
+    RecordCheck "drawing_width", BBWidth, value
+End Function
+
+' ==========================================
+' FLAT PATTERN: length and width
+' ==========================================
+Private Function DimensionFlat( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swDraw As SldWorks.DrawingDoc, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim vEdges As Variant
+    Dim vOutline As Variant
+    Dim edge1 As Object
+    Dim edge2 As Object
+    Dim axis As Long
+    Dim value As Double
+    Dim flatL As Double
+
+    flatL = ExpectedFlatLength()
+    vEdges = ViewEdges(swView)
+    vOutline = swView.GetOutline
+
+    ' Model Z is the width. The length lies along X or Y,
+    ' depending on the leg that SOLIDWORKS keeps fixed.
+    If Not ExtremeEdges(vEdges, 2, edge1, edge2) Then
+        DimensionFlat = "flat width edges not found"
+        Exit Function
+    End If
+    value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+        vOutline(0) - 0.006, (vOutline(1) + vOutline(3)) / 2#)
+    If value < 0# Then
+        DimensionFlat = "flat width dimension failed"
+        Exit Function
+    End If
+    RecordCheck "drawing_flat_width", BBWidth, value
+
+    For axis = 0 To 1
+        If ExtremeEdges(vEdges, axis, edge1, edge2) Then
+            value = AddDim(swModel, swDraw, swView, edge1, edge2, _
+                (vOutline(0) + vOutline(2)) / 2#, vOutline(3) + 0.008)
+            If value < 0# Then
+                DimensionFlat = "flat length dimension failed"
+                Exit Function
+            End If
+            RecordCheck "drawing_flat_length", flatL, value
+            Exit Function
+        End If
+    Next axis
+
+    DimensionFlat = "flat length edges not found"
+End Function
+
+' Straight edges, square to an axis, at its two ends.
+' The gap must be larger than the thickness.
+Private Function ExtremeEdges( _
+    ByVal vEdges As Variant, _
+    ByVal axis As Long, _
+    ByRef edge1 As Object, _
+    ByRef edge2 As Object) As Boolean
+
+    Dim i As Long
+    Dim k As Long
+    Dim a As Variant
+    Dim b As Variant
+    Dim length As Double
+    Dim lo As Double
+    Dim hi As Double
+    Dim loLen As Double
+    Dim hiLen As Double
+
+    If Not IsArray(vEdges) Then Exit Function
+    lo = 1E+30
+    hi = -1E+30
+
+    For i = LBound(vEdges) To UBound(vEdges)
+        If EdgeEnds(vEdges(i), a, b) Then
+            If Abs(a(axis) - b(axis)) < TOL_M Then
+                length = 0#
+                For k = 0 To 2
+                    length = length + (a(k) - b(k)) ^ 2
+                Next k
+                length = Sqr(length)
+
+                ' Skip edges across the thickness
+                If length > BBThickness * IN_M * 1.5 Then
+                    If a(axis) < lo - TOL_M Or _
+                        (Abs(a(axis) - lo) < TOL_M And length > loLen) Then
+                        lo = a(axis)
+                        loLen = length
+                        Set edge1 = vEdges(i)
+                    End If
+                    If a(axis) > hi + TOL_M Or _
+                        (Abs(a(axis) - hi) < TOL_M And length > hiLen) Then
+                        hi = a(axis)
+                        hiLen = length
+                        Set edge2 = vEdges(i)
+                    End If
+                End If
+            End If
+        End If
+    Next i
+
+    ExtremeEdges = (hi - lo > BBThickness * IN_M * 1.5)
+End Function
+
+' ==========================================
+' HOLE NUMBERS ON THE FLAT PATTERN
+' Each hole is looked for at its calculated place in
+' the flat sheet. A hole that is not there stops the
+' drawing, so a number can never sit on a wrong hole.
+' ==========================================
+Private Function NumberFlatHoles( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swView As SldWorks.View) As String
+
+    Dim h As Long
+    Dim x As Double
+    Dim y As Double
+
+    For h = 1 To BBHoleCount
+        If FlatPoint(swApp, swView, FlatAlong(h), _
+            BBHoleAcross(h), x, y) = False Then
+            NumberFlatHoles = _
+                "a hole is not at its place in the flat view"
+            Exit Function
+        End If
+        AddNote swModel, CStr(h), x - 0.0065, y + 0.0075
+    Next h
+End Function
+
+' Turn the flat view so that leg 1 is on the left
+Private Sub LegOneLeft( _
+    ByVal swApp As Object, _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal swView As SldWorks.View)
+
+    Dim x1 As Double
+    Dim x2 As Double
+    Dim y As Double
+
+    If FlatPoint(swApp, swView, 0#, 0#, x1, y) = False Then Exit Sub
+    If FlatPoint(swApp, swView, ExpectedFlatLength(), 0#, x2, y) _
+        = False Then Exit Sub
+
+    If x1 > x2 Then
+        swView.Angle = swView.Angle + 3.14159265358979
+        swModel.ForceRebuild3 False
+    End If
+End Sub
+
+' Sheet position of a point in the flat sheet, measured
+' from the start of leg 1. False if any hole is not where
+' the calculation puts it.
+Private Function FlatPoint( _
+    ByVal swApp As Object, _
+    ByVal swView As SldWorks.View, _
+    ByVal along As Double, _
+    ByVal across As Double, _
+    ByRef x As Double, _
+    ByRef y As Double) As Boolean
+
+    Dim vEdges As Variant
+    Dim edge1 As Object
+    Dim edge2 As Object
+    Dim edgeZ1 As Object
+    Dim edgeZ2 As Object
+    Dim a As Variant
+    Dim b As Variant
+    Dim axis As Long
+    Dim attempt As Long
+    Dim h As Long
+    Dim start As Double
+    Dim sign As Double
+    Dim z0 As Double
+    Dim found As Boolean
+    Dim coords(0 To 2) As Double
+    Dim vPoint As Variant
+    Dim swPoint As Object
+
+    vEdges = ViewEdges(swView)
+    axis = 0
+    If Not ExtremeEdges(vEdges, 0, edge1, edge2) Then
+        axis = 1
+        If Not ExtremeEdges(vEdges, 1, edge1, edge2) Then Exit Function
+    End If
+    If Not ExtremeEdges(vEdges, 2, edgeZ1, edgeZ2) Then Exit Function
+    EdgeEnds edgeZ1, a, b
+    z0 = a(2)
+
+    ' Leg 1 starts at one end or at the other
+    For attempt = 1 To 2
+        sign = 1#
+        EdgeEnds edge1, a, b
+        If attempt = 2 Then
+            sign = -1#
+            EdgeEnds edge2, a, b
+        End If
+        start = a(axis)
+
+        found = True
+        For h = 1 To BBHoleCount
+            If Not RoundEdgeAt(vEdges, axis, _
+                start + sign * FlatAlong(h) * IN_M, _
+                z0 + BBHoleAcross(h) * IN_M, h) Then found = False
+        Next h
+        If found Then Exit For
+    Next attempt
+    If Not found Then Exit Function
+
+    coords(0) = a(0)
+    coords(1) = a(1)
+    coords(axis) = start + sign * along * IN_M
+    coords(2) = z0 + across * IN_M
+    vPoint = coords
+    Set swPoint = swApp.GetMathUtility.CreatePoint((vPoint))
+    Set swPoint = swPoint.MultiplyTransform(swView.ModelToViewTransform)
+    vPoint = swPoint.ArrayData
+    x = vPoint(0)
+    y = vPoint(1)
+    FlatPoint = True
+End Function
+
+' Round edge of hole h: its own centre, or one slot end
+Private Function RoundEdgeAt( _
+    ByVal vEdges As Variant, _
+    ByVal axis As Long, _
+    ByVal place As Double, _
+    ByVal z As Double, _
+    ByVal h As Long) As Boolean
+
+    Dim i As Long
+    Dim swEdge As SldWorks.Edge
+    Dim swCurve As SldWorks.Curve
+    Dim vCircle As Variant
+    Dim reach As Double
+    Dim radius As Double
+
+    radius = BBMeasSize(h) / 2# * IN_M
+    If BBSlotLength(h) > 0# Then
+        reach = BBSlotLength(h) / 2# * IN_M - radius
+        If BBSlotAcross(h) Then
+            z = z + reach
+        Else
+            place = place + reach
+        End If
+    End If
+
+    For i = LBound(vEdges) To UBound(vEdges)
+        Set swEdge = vEdges(i)
+        Set swCurve = swEdge.GetCurve
+        If swCurve.IsCircle Then
+            vCircle = swCurve.CircleParams
+            If Abs(vCircle(axis) - place) < TOL_M And _
+                Abs(vCircle(2) - z) < TOL_M And _
+                Abs(vCircle(6) - radius) < TOL_M Then
+                RoundEdgeAt = True
+                Exit Function
+            End If
+        End If
+    Next i
+End Function
+
+' Sheet sketches use the sheet scale, so the lines are
+' drawn larger by the same ratio.
+Private Sub DrawBox( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal ratio As Long, _
+    ByVal x1 As Double, _
+    ByVal y1 As Double, _
+    ByVal x2 As Double, _
+    ByVal y2 As Double)
+
+    Dim swDraw As SldWorks.DrawingDoc
+
+    Set swDraw = swModel
+    swDraw.ActivateSheet swDraw.GetCurrentSheet.GetName
+    swModel.ClearSelection2 True
+    swModel.SetAddToDB True
+    SheetLine swModel, x1 * ratio, y1 * ratio, x2 * ratio, y1 * ratio
+    SheetLine swModel, x2 * ratio, y1 * ratio, x2 * ratio, y2 * ratio
+    SheetLine swModel, x2 * ratio, y2 * ratio, x1 * ratio, y2 * ratio
+    SheetLine swModel, x1 * ratio, y2 * ratio, x1 * ratio, y1 * ratio
+    swModel.SetAddToDB False
+    swModel.ClearSelection2 True
+End Sub
+
+Private Sub SheetLine( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal x1 As Double, _
+    ByVal y1 As Double, _
+    ByVal x2 As Double, _
+    ByVal y2 As Double)
+
+    Dim swSeg As SldWorks.SketchSegment
+
+    Set swSeg = swModel.SketchManager.CreateLine( _
+        x1, y1, 0#, x2, y2, 0#)
+    If Not swSeg Is Nothing Then swSeg.Color = 0
+End Sub
+
+' ==========================================
+' HOLE TABLE, filled with values measured in CAD
+' ==========================================
+Private Function HoleTable(ByVal swDraw As SldWorks.DrawingDoc) As String
+    Dim swTable As SldWorks.TableAnnotation
+    Dim titles As Variant
+    Dim widths As Variant
+    Dim h As Long
+    Dim c As Long
+
+    If BBHoleCount = 0 Then Exit Function
+
+    Set swTable = swDraw.InsertTableAnnotation2( _
+        False, 0.24, 0.264, 1, "", BBHoleCount + 1, 6)
+    If swTable Is Nothing Then
+        HoleTable = "hole table was not created"
+        Exit Function
+    End If
+
+    widths = Array(0.01, 0.034, 0.066, 0.014, 0.022, 0.022)
+    For c = 0 To 5
+        swTable.SetColumnWidth c, widths(c), 0
+    Next c
+
+    titles = Array("NO", "SCREW", "SIZE", "LEG", "ALONG", "ACROSS")
+    For c = 0 To 5
+        swTable.Text(0, c) = titles(c)
+    Next c
+
+    For h = 1 To BBHoleCount
+        swTable.Text(h, 0) = CStr(h)
+        swTable.Text(h, 1) = BBHoleScrew(h) & " " & UCase$(BBHoleFit(h))
+        swTable.Text(h, 2) = HoleSizeText(h)
+        swTable.Text(h, 3) = BBHoleLeg(h) & BBHoleFace(h)
+        swTable.Text(h, 4) = Format(BBMeasAlong(h), "0.000")
+        swTable.Text(h, 5) = Format(BBMeasAcross(h), "0.000")
+    Next h
+End Function
+
+Private Function PartNotes( _
+    ByVal partId As String, _
+    ByVal ratio As Long) As String
+
+    PartNotes = partId & "   SCALE 1:" & ratio & "   INCHES" & vbCrLf & _
+        "THICKNESS " & Format(BBThickness, "0.0000") & _
+        "   INSIDE RADIUS " & Format(BBRadius, "0.0000") & _
+        "   K-FACTOR " & Format(BBKFactor, "0.000") & vbCrLf & _
+        "ALL BENDS 90 DEG. LEGS ARE MEASURED ON SIDE A." & vbCrLf & _
+        "MATERIAL AND TOLERANCES: NOT SPECIFIED" & vbCrLf & _
+        "ENGINEER APPROVAL REQUIRED BEFORE FABRICATION"
+End Function
+
+Private Sub AddNote( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal text As String, _
+    ByVal x As Double, _
+    ByVal y As Double)
+
+    Dim swDraw As SldWorks.DrawingDoc
+    Dim swNote As SldWorks.Note
+    Dim swAnn As SldWorks.Annotation
+
+    ' Without an active view the note belongs to the sheet
+    Set swDraw = swModel
+    swDraw.ActivateSheet swDraw.GetCurrentSheet.GetName
+    swModel.ClearSelection2 True
+
+    Set swNote = swModel.InsertNote(text)
+    If swNote Is Nothing Then Exit Sub
+    Set swAnn = swNote.GetAnnotation
+    swAnn.SetPosition2 x, y, 0#
+    swModel.ClearSelection2 True
+End Sub
+
+Private Function SaveDrawing( _
+    ByVal swModel As SldWorks.ModelDoc2, _
+    ByVal path As String) As String
+
+    Dim errors As Long
+    Dim warnings As Long
+    Dim result As Boolean
+
+    If Dir$(path) <> "" Then
+        SaveDrawing = "file exists: " & path
+        Exit Function
+    End If
+
+    result = swModel.Extension.SaveAs( _
+        path, 0, 1, Nothing, errors, warnings)
+    If result = False Or errors <> 0 Or Dir$(path) = "" Then
+        SaveDrawing = "not saved (" & errors & "): " & path
+    End If
+End Function

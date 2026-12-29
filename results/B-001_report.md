@@ -1,6 +1,6 @@
 # B-001: PASS
 
-Measured geometry matches the spec
+Model and drawing match the spec
 
 - Hole 1: 1/4 normal fit, diameter 0.281 to 0.290, countersink 0.531 x 82 deg on side A
 - Hole 2: 1/4 normal fit, diameter 0.281 to 0.290, countersink 0.531 x 82 deg on side A
@@ -38,5 +38,12 @@ Measured geometry matches the spec
 | flat_small | 0.18750 | 0.18750 | PASS |
 | flat_middle | 4.00000 | 4.00000 | PASS |
 | flat_large | 11.39735 | 11.39735 | PASS |
+| drawing_leg_1 | 3.00000 | 3.00000 | PASS |
+| drawing_leg_2 | 3.00000 | 3.00000 | PASS |
+| drawing_leg_3 | 3.00000 | 3.00000 | PASS |
+| drawing_leg_4 | 3.00000 | 3.00000 | PASS |
+| drawing_width | 4.00000 | 4.00000 | PASS |
+| drawing_flat_width | 4.00000 | 4.00000 | PASS |
+| drawing_flat_length | 11.39735 | 11.39735 | PASS |
 
 Not checked: material, strength, tooling, bend order, springback. An engineer must approve before fabrication.

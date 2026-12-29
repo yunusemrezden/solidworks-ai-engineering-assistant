@@ -1,0 +1,7 @@
+Correct values accepted: PASS
+Slot 1 length 0.005 longer: PASS | wanted hole_1_slot_length | found hole_1_slot_length
+Slot 1 width 0.005 larger: PASS | wanted hole_1_slot_width | found hole_1_slot_width
+Slot 2 moved 0.005 along: PASS | wanted hole_2_along | found hole_2_along
+Slot 3 turned 90 degrees: PASS | wanted (slot 3 not found in model) | found (slot 3 not found in model)
+Slot 3 expected as a round hole: PASS | wanted (hole 3 not found in model) | found (hole 3 not found in model)
+TEST 026B - PASS

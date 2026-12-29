@@ -40,7 +40,8 @@ Rules
 - `legs` are measured on side A, the face on the right, from sharp corner to sharp corner.
 - `along` starts at the first sharp corner of that leg. `across` starts at one side edge.
 - `screw` is `#10`, `1/4` or `5/16`. `fit` is `close`, `normal` or `loose` (ASME B18.2.8).
-- `head` is `plain` or `countersunk`. Inch flat head screws use an 82 degree `angle`.
+- `head` is `plain`, `countersunk` or `slot`. Inch flat head screws use an 82 degree `angle`.
+- A slot also needs `length`, end to end, and `direction`: `along` or `across` the leg. Its width is the clearance hole for the screw, and `along` and `across` locate its middle.
 - Every hole needs a `status` and a `source`, like every other input.
 
 ```json

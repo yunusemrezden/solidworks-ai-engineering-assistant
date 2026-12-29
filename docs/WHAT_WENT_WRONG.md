@@ -14,3 +14,12 @@ The first run of B-001 failed at hole 1. The API help describes `VertexChamDist1
 
 **A failed build did not say why.**
 The report for that run only said "Build or read-back check failed". The bent bracket module now writes the step that stopped it into the report.
+
+**The same trap came back in the drawing module.**
+The flat pattern DXF was perfect, yet the macro reported that it was not written. SOLIDWORKS returned 1 for True, and in VBA `Not 1` is -2, which also counts as True. The new module compares API results with `False` and never writes `Not` before an API call.
+
+**An AI marked its own value as confirmed.**
+Claude wrote the form for B-007 and called a hole position confirmed, although the request never gives that number. A new check, which looks for every confirmed number in the request, caught it on its first run.
+
+**The first drawing was correct but not usable.**
+Every dimension matched, but the hole table ran off the sheet and two dimensions overlapped. Automatic checks did not see that. A person has to look at the drawing.

@@ -1,0 +1,18 @@
+{
+  "part_id": "B-007",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Hat bracket with four 90 degree bends, 3/16 thick, 3/16 inside radius, 4 wide. Feet 2.5, walls 2.5, top 5. One 1/4 slot, 1 inch long, across each foot. In the top, two 1/4 flat head screws and one 5/16 clearance hole in the middle.",
+  "thickness": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "2.5, 2.5, 5, 2.5, 2.5", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+90, -90, -90, +90", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 5,
+  "hole_1": {"leg": 1, "along": 1, "across": 2, "screw": "1/4", "fit": "normal", "head": "slot", "length": 1, "direction": "across", "face": "A", "status": "estimated", "source": "stated in request, centred on the foot"},
+  "hole_2": {"leg": 5, "along": 1.5, "across": 2, "screw": "1/4", "fit": "normal", "head": "slot", "length": 1, "direction": "across", "face": "A", "status": "estimated", "source": "stated in request, centred on the foot"},
+  "hole_3": {"leg": 3, "along": 1.25, "across": 2, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "B", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_4": {"leg": 3, "along": 3.75, "across": 2, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "B", "status": "estimated", "source": "stated in request, position chosen by the AI"},
+  "hole_5": {"leg": 3, "along": 2.5, "across": 2, "screw": "5/16", "fit": "normal", "head": "plain", "face": "B", "status": "estimated", "source": "stated as the middle of the top, position calculated"}
+}

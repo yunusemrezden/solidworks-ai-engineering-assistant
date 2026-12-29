@@ -31,3 +31,4 @@ output/
 *.SLDDRW
 *.SLDASM
 macro/backup/
+__pycache__/

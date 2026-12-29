@@ -1,9 +1,12 @@
-B-001.json | B-001 | PASS | Measured geometry matches the spec
-B-002.json | B-002 | PASS | Measured geometry matches the spec
+B-001.json | B-001 | PASS | Model and drawing match the spec
+B-002.json | B-002 | PASS | Model and drawing match the spec
 B-003.json | B-003 | REJECTED | Hole 1: countersink is 0.109 deep and too deep for this thickness
 B-004.json | B-004 | REJECTED | Hole 1: too close to a bend or leg end
+B-005.json | B-005 | PASS | Model and drawing match the spec
+B-006.json | B-006 | REJECTED | Hole 1: too close to a bend or leg end
+B-007.json | B-007 | PASS | Model and drawing match the spec
 L-001.json | L-001 | PASS | Measured geometry matches the spec
 L-002.json | L-002 | PASS | Measured geometry matches the spec
 L-003.json | L-003 | BLOCKED | Confirm guessed inputs first: thickness inside_radius
 L-004.json | L-004 | REJECTED | Input outside the supported range
-COMPLETE: 8 specs
+COMPLETE: 11 specs

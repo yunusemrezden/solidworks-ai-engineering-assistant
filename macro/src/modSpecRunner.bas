@@ -49,7 +49,23 @@ Public Sub RunAllSpecs()
     End If
 
     ' Read all names first: Dir$ is used again later
-    fileName = Dir$(rootPath & "\specs\*.json")
+    If Dir$(rootPath & "\specs\run_only.txt") <> "" Then
+        ' Written by tools\make_bracket.py: run one spec
+        fileName = Trim$(Replace(Replace(ReadTextFile( _
+            rootPath & "\specs\run_only.txt"), vbCr, ""), vbLf, ""))
+        Kill rootPath & "\specs\run_only.txt"
+        If InStr(fileName, "\") > 0 Or InStr(fileName, "*") > 0 Or _
+            LCase$(Right$(fileName, 5)) <> ".json" Then
+            Err.Raise 5, , "Bad name in run_only.txt"
+        End If
+        ReDim names(0 To 0)
+        names(0) = fileName
+        nameCount = 1
+        fileName = ""
+    Else
+        fileName = Dir$(rootPath & "\specs\*.json")
+    End If
+
     Do While fileName <> ""
         ReDim Preserve names(0 To nameCount)
         names(nameCount) = fileName
@@ -133,8 +149,20 @@ Private Sub RunOneSpec( _
         outcome = "FAIL"
         If BuildBentBracket(swApp, specName, outPath & "\checks.csv") Then
             SaveOutputs swApp, outPath & "\" & partId
-            outcome = "PASS"
-            detail = "Measured geometry matches the spec"
+            BBFailedChecks = ""
+            detail = ExportFlatDxf(swApp, _
+                outPath & "\" & partId & "_flat.dxf")
+            If detail = "" Then
+                detail = BuildBentDrawing(swApp, partId, _
+                    outPath & "\" & partId)
+            End If
+            If detail = "" And BBFailedChecks <> "" Then
+                detail = "Drawing does not match: " & BBFailedChecks
+            End If
+            If detail = "" Then
+                outcome = "PASS"
+                detail = "Model and drawing match the spec"
+            End If
         Else
             detail = "Build or read-back check failed"
             If BBFailNote <> "" Then detail = detail & ": " & BBFailNote
@@ -160,6 +188,8 @@ Private Sub RunOneSpec( _
 Finish:
     On Error GoTo ReportFailed
 
+    ' The drawing first, then the part behind it
+    CloseGeneratedPart swApp, outPath
     CloseGeneratedPart swApp, outPath
 
     elapsed = Timer - startTime
@@ -329,15 +359,31 @@ Private Function LoadBentSpec(ByVal json As String) As String
         BBHoleFit(i) = LCase$(ReadField(json, key, "fit"))
         BBHoleFace(i) = UCase$(ReadField(json, key, "face"))
 
+        BBHoleSunk(i) = False
+        BBHoleAngle(i) = 0#
+        BBSlotLength(i) = 0#
+        BBSlotAcross(i) = False
+
         Select Case LCase$(ReadField(json, key, "head"))
             Case "plain"
-                BBHoleSunk(i) = False
-                BBHoleAngle(i) = 0#
+            Case "slot"
+                BBSlotLength(i) = HoleNumber(json, key, "length")
+                If BBSlotLength(i) <= 0# Then
+                    Err.Raise 5, , key & ": slot needs a length."
+                End If
+                Select Case LCase$(ReadField(json, key, "direction"))
+                    Case "along"
+                    Case "across"
+                        BBSlotAcross(i) = True
+                    Case Else
+                        Err.Raise 5, , key & _
+                            ": direction must be along or across."
+                End Select
             Case "countersunk"
                 BBHoleSunk(i) = True
                 BBHoleAngle(i) = HoleNumber(json, key, "angle")
             Case Else
-                Err.Raise 5, , key & ": head must be plain or countersunk."
+                Err.Raise 5, , key & ": head must be plain, countersunk or slot."
         End Select
     Next i
 
@@ -814,3 +860,103 @@ Private Function RecheckNamed(ByVal swApp As Object) As Boolean
         mFound = Trim$(mFound & " (" & BBFailNote & ")")
     End If
 End Function
+
+' ==========================================
+' TEST 026B - THE SAME IDEA FOR SLOTS (B-005)
+' ==========================================
+Public Sub TEST_026B()
+    On Error GoTo Failed
+
+    Dim swApp As Object
+    Dim rootPath As String
+    Dim outPath As String
+    Dim logPath As String
+    Dim json As String
+    Dim i As Long
+    Dim failures As Long
+    Dim caseName As String
+    Dim wanted As String
+    Dim accepted As Boolean
+    Dim ok As Boolean
+
+    Set swApp = Application.SldWorks
+    rootPath = ProjectRoot(swApp)
+    If Dir$(rootPath & "\output", vbDirectory) = "" Then
+        MkDir rootPath & "\output"
+    End If
+    outPath = rootPath & "\output\" & _
+        Format(Now, "yyyymmdd_hhnnss") & "_TEST_026B"
+    MkDir outPath
+    logPath = outPath & "\test_log.txt"
+
+    If swApp.GetDocumentCount > 0 Then
+        AppendLine logPath, "STOPPED: close all documents first."
+        Exit Sub
+    End If
+
+    json = ReadTextFile(rootPath & "\specs\B-005.json")
+    LoadBentSpec json
+    If CheckBentBracket() <> "" Then Err.Raise 5, , "B-005 rejected"
+
+    ok = BuildBentBracket(swApp, "BUILD", outPath & "\checks.csv")
+    AppendLine logPath, "Correct values accepted: " & _
+        IIf(ok, "PASS", "FAIL " & BBFailedChecks & " " & BBFailNote)
+    If Not ok Then
+        failures = failures + 1
+        GoTo Finish
+    End If
+
+    For i = 1 To 5
+        LoadBentSpec json
+        If CheckBentBracket() <> "" Then Err.Raise 5, , "B-005 rejected"
+
+        Select Case i
+            Case 1
+                caseName = "Slot 1 length 0.005 longer"
+                BBSlotLength(1) = BBSlotLength(1) + 0.005
+                wanted = "hole_1_slot_length"
+            Case 2
+                ' Same overall length, so only the width differs
+                caseName = "Slot 1 width 0.005 larger"
+                ExpectOtherHole 1, 0.005, 0#
+                wanted = "hole_1_slot_width"
+            Case 3
+                caseName = "Slot 2 moved 0.005 along"
+                BBHoleAlong(2) = BBHoleAlong(2) + 0.005
+                wanted = "hole_2_along"
+            Case 4
+                caseName = "Slot 3 turned 90 degrees"
+                BBSlotAcross(3) = Not BBSlotAcross(3)
+                wanted = "(slot 3 not found in model)"
+            Case 5
+                caseName = "Slot 3 expected as a round hole"
+                BBSlotLength(3) = 0#
+                wanted = "(hole 3 not found in model)"
+        End Select
+
+        mFound = ""
+        accepted = RecheckNamed(swApp)
+        ok = (Not accepted) And (mFound = wanted)
+        If Not ok Then failures = failures + 1
+
+        AppendLine logPath, caseName & ": " & _
+            IIf(ok, "PASS", "FAIL") & _
+            " | wanted " & wanted & " | found " & mFound
+    Next i
+
+Finish:
+    On Error GoTo LogOnly
+    CloseGeneratedPart swApp, outPath
+    AppendLine logPath, "TEST 026B - " & _
+        IIf(failures = 0, "PASS", "FAIL, " & failures & " case(s)")
+    Exit Sub
+
+Failed:
+    AppendLine logPath, "Error " & Err.Number & ": " & Err.Description
+    failures = failures + 1
+    Resume Finish
+
+LogOnly:
+    AppendLine logPath, "TEST 026B - FAIL while closing: " & _
+        Err.Description
+End Sub

@@ -39,6 +39,17 @@ Public BBHoleSunk(1 To 20) As Boolean
 Public BBHoleAngle(1 To 20) As Double
 Public BBHoleFace(1 To 20) As String
 
+' Overall slot length, 0 for a round hole. A slot is
+' as wide as the clearance hole for its screw.
+Public BBSlotLength(1 To 20) As Double
+Public BBSlotAcross(1 To 20) As Boolean
+
+' Read back from the model, inch
+Public BBMeasSize(1 To 20) As Double
+Public BBMeasLength(1 To 20) As Double
+Public BBMeasAlong(1 To 20) As Double
+Public BBMeasAcross(1 To 20) As Double
+
 ' Where the build stopped, written to the report
 Public BBFailNote As String
 
@@ -167,7 +178,9 @@ End Sub
 
 Private Sub ExpectedEnvelope( _
     ByRef sizeX As Double, _
-    ByRef sizeY As Double)
+    ByRef sizeY As Double, _
+    ByRef minX As Double, _
+    ByRef minY As Double)
 
     Dim i As Long
     Dim e As Long
@@ -175,9 +188,7 @@ Private Sub ExpectedEnvelope( _
     Dim along As Double
     Dim x As Double
     Dim y As Double
-    Dim minX As Double
     Dim maxX As Double
-    Dim minY As Double
     Dim maxY As Double
 
     minX = 1E+30
@@ -209,6 +220,8 @@ Public Function CheckBentBracket() As String
     Dim i As Long
     Dim leg As Long
     Dim outer As Double
+    Dim outerAlong As Double
+    Dim outerAcross As Double
     Dim margin As Double
 
     If BBThickness <= 0# Or BBRadius <= 0# Or BBWidth <= 0# Or _
@@ -272,14 +285,30 @@ Public Function CheckBentBracket() As String
             outer = mSinkDia(i) / 2#
         End If
 
-        If BBHoleAlong(i) - outer < StraightStart(leg) + margin Or _
-            BBHoleAlong(i) + outer > StraightEnd(leg) - margin Then
+        outerAlong = outer
+        outerAcross = outer
+
+        If BBSlotLength(i) > 0# Then
+            If BBSlotLength(i) <= mHoleMin(i) + 0.001 Then
+                CheckBentBracket = "Hole " & i & _
+                    ": slot must be longer than it is wide"
+                Exit Function
+            End If
+            If BBSlotAcross(i) Then
+                outerAcross = BBSlotLength(i) / 2#
+            Else
+                outerAlong = BBSlotLength(i) / 2#
+            End If
+        End If
+
+        If BBHoleAlong(i) - outerAlong < StraightStart(leg) + margin Or _
+            BBHoleAlong(i) + outerAlong > StraightEnd(leg) - margin Then
             CheckBentBracket = "Hole " & i & _
                 ": too close to a bend or leg end"
             Exit Function
         End If
-        If BBHoleAcross(i) - outer < margin Or _
-            BBHoleAcross(i) + outer > BBWidth - margin Then
+        If BBHoleAcross(i) - outerAcross < margin Or _
+            BBHoleAcross(i) + outerAcross > BBWidth - margin Then
             CheckBentBracket = "Hole " & i & ": too close to the side edge"
             Exit Function
         End If
@@ -529,13 +558,9 @@ Private Function AddHole( _
     Dim swEntity As SldWorks.Entity
     Dim swSketch As Object
     Dim swSketchFeat As Object
-    Dim swPoint As Object
     Dim swFeat As Object
-    Dim vPoint As Variant
-    Dim coords(0 To 2) As Double
-    Dim x As Double
-    Dim y As Double
-    Dim z As Double
+    Dim sx As Double
+    Dim sy As Double
     Dim attempt As Long
     Dim depth As Double
 
@@ -553,19 +578,14 @@ Private Function AddHole( _
     Set swSketch = swModel.GetActiveSketch2
     If swSketch Is Nothing Then Exit Function
 
-    LegPoint BBHoleLeg(h), BBHoleAlong(h), BBHoleAcross(h), _
-        BBHoleFace(h), x, y, z
-    coords(0) = x * IN_M
-    coords(1) = y * IN_M
-    coords(2) = z * IN_M
-    vPoint = coords
-    Set swPoint = swApp.GetMathUtility.CreatePoint((vPoint))
-    Set swPoint = swPoint.MultiplyTransform(swSketch.ModelToSketchTransform)
-    vPoint = swPoint.ArrayData
-
     swModel.SetAddToDB True
-    swModel.SketchManager.CreateCircleByRadius _
-        vPoint(0), vPoint(1), 0#, mHoleMin(h) / 2# * IN_M
+    If BBSlotLength(h) > 0# Then
+        SketchSlot swApp, swModel, swSketch, h
+    Else
+        SketchPoint swApp, swSketch, h, 0#, 0#, sx, sy
+        swModel.SketchManager.CreateCircleByRadius _
+            sx, sy, 0#, mHoleMin(h) / 2# * IN_M
+    End If
     swModel.SetAddToDB False
     swModel.SketchManager.InsertSketch True
 
@@ -596,6 +616,78 @@ Private Function AddHole( _
         AddHole = True
     End If
 End Function
+
+' Sketch coordinates (metre) of a point beside the hole centre.
+' u runs along the slot, v runs across it (inch).
+Private Sub SketchPoint( _
+    ByVal swApp As Object, _
+    ByVal swSketch As Object, _
+    ByVal h As Long, _
+    ByVal u As Double, _
+    ByVal v As Double, _
+    ByRef sx As Double, _
+    ByRef sy As Double)
+
+    Dim swPoint As Object
+    Dim vPoint As Variant
+    Dim coords(0 To 2) As Double
+    Dim along As Double
+    Dim across As Double
+    Dim x As Double
+    Dim y As Double
+    Dim z As Double
+
+    along = BBHoleAlong(h) + u
+    across = BBHoleAcross(h) + v
+    If BBSlotAcross(h) Then
+        along = BBHoleAlong(h) + v
+        across = BBHoleAcross(h) + u
+    End If
+
+    LegPoint BBHoleLeg(h), along, across, BBHoleFace(h), x, y, z
+    coords(0) = x * IN_M
+    coords(1) = y * IN_M
+    coords(2) = z * IN_M
+    vPoint = coords
+    Set swPoint = swApp.GetMathUtility.CreatePoint((vPoint))
+    Set swPoint = swPoint.MultiplyTransform(swSketch.ModelToSketchTransform)
+    vPoint = swPoint.ArrayData
+    sx = vPoint(0)
+    sy = vPoint(1)
+End Sub
+
+' Two lines and two half circles. Arcs go through three
+' points, so a mirrored sketch cannot turn them inside out.
+Private Sub SketchSlot( _
+    ByVal swApp As Object, _
+    ByVal swModel As Object, _
+    ByVal swSketch As Object, _
+    ByVal h As Long)
+
+    Dim px(1 To 6) As Double
+    Dim py(1 To 6) As Double
+    Dim c As Double
+    Dim w As Double
+
+    w = mHoleMin(h) / 2#
+    c = BBSlotLength(h) / 2# - w
+
+    SketchPoint swApp, swSketch, h, -c, w, px(1), py(1)
+    SketchPoint swApp, swSketch, h, c, w, px(2), py(2)
+    SketchPoint swApp, swSketch, h, c + w, 0#, px(3), py(3)
+    SketchPoint swApp, swSketch, h, c, -w, px(4), py(4)
+    SketchPoint swApp, swSketch, h, -c, -w, px(5), py(5)
+    SketchPoint swApp, swSketch, h, -c - w, 0#, px(6), py(6)
+
+    With swModel.SketchManager
+        .CreateLine px(1), py(1), 0#, px(2), py(2), 0#
+        .Create3PointArc px(2), py(2), 0#, px(4), py(4), 0#, _
+            px(3), py(3), 0#
+        .CreateLine px(4), py(4), 0#, px(5), py(5), 0#
+        .Create3PointArc px(5), py(5), 0#, px(1), py(1), 0#, _
+            px(6), py(6), 0#
+    End With
+End Sub
 
 Private Function AddCountersink( _
     ByVal swModel As Object, _
@@ -733,6 +825,61 @@ Private Function MeasureHole( _
     ByRef along As Double, _
     ByRef across As Double) As Boolean
 
+    MeasureHole = MeasureRound(swModel, h, _
+        BBHoleAlong(h), BBHoleAcross(h), dia, along, across)
+End Function
+
+' Both rounded ends must be where the spec puts them
+Private Function MeasureSlot( _
+    ByVal swModel As Object, _
+    ByVal h As Long, _
+    ByRef slotWidth As Double, _
+    ByRef slotLength As Double, _
+    ByRef along As Double, _
+    ByRef across As Double) As Boolean
+
+    Dim c As Double
+    Dim dAlong As Double
+    Dim dAcross As Double
+    Dim w1 As Double
+    Dim a1 As Double
+    Dim c1 As Double
+    Dim w2 As Double
+    Dim a2 As Double
+    Dim c2 As Double
+
+    c = (BBSlotLength(h) - mHoleMin(h)) / 2#
+    dAlong = c
+    If BBSlotAcross(h) Then
+        dAlong = 0#
+        dAcross = c
+    End If
+
+    If Not MeasureRound(swModel, h, BBHoleAlong(h) - dAlong, _
+        BBHoleAcross(h) - dAcross, w1, a1, c1) Then Exit Function
+    If Not MeasureRound(swModel, h, BBHoleAlong(h) + dAlong, _
+        BBHoleAcross(h) + dAcross, w2, a2, c2) Then Exit Function
+
+    ' Report the end that is further from the expected width
+    slotWidth = w1
+    If Abs(w2 - mHoleMin(h)) > Abs(w1 - mHoleMin(h)) Then slotWidth = w2
+
+    slotLength = Sqr((a2 - a1) ^ 2 + (c2 - c1) ^ 2) + (w1 + w2) / 2#
+    along = (a1 + a2) / 2#
+    across = (c1 + c2) / 2#
+    MeasureSlot = True
+End Function
+
+' Cylinder in this leg with its axis near a given place
+Private Function MeasureRound( _
+    ByVal swModel As Object, _
+    ByVal h As Long, _
+    ByVal nearAlong As Double, _
+    ByVal nearAcross As Double, _
+    ByRef dia As Double, _
+    ByRef along As Double, _
+    ByRef across As Double) As Boolean
+
     Dim vFaces As Variant
     Dim vCyl As Variant
     Dim vEdges As Variant
@@ -742,6 +889,8 @@ Private Function MeasureHole( _
     Dim swEdge As Object
     Dim swCurve As Object
     Dim i As Long
+    Dim j As Long
+    Dim offset As Double
 
     vFaces = BodyFaces(swModel)
     If Not IsArray(vFaces) Then Exit Function
@@ -753,18 +902,24 @@ Private Function MeasureHole( _
             vCyl = swSurf.CylinderParams
             If Abs(vCyl(5)) < 0.001 Then
                 vEdges = swFace.GetEdges
-                Set swEdge = vEdges(LBound(vEdges))
-                Set swCurve = swEdge.GetCurve
-                If swCurve.IsCircle Then
-                    vCircle = swCurve.CircleParams
-                    If OffAxis(h, vCircle(0) / IN_M, vCircle(1) / IN_M, _
-                        vCircle(2) / IN_M, along, across) < 0.01 And _
-                        InLeg(h, vCircle(0) / IN_M, vCircle(1) / IN_M) Then
-                        dia = 2# * vCyl(6) / IN_M
-                        MeasureHole = True
-                        Exit Function
+                For j = LBound(vEdges) To UBound(vEdges)
+                    Set swEdge = vEdges(j)
+                    Set swCurve = swEdge.GetCurve
+                    If swCurve.IsCircle Then
+                        vCircle = swCurve.CircleParams
+                        offset = OffAxis(h, vCircle(0) / IN_M, _
+                            vCircle(1) / IN_M, vCircle(2) / IN_M, _
+                            along, across)
+                        offset = Sqr((along - nearAlong) ^ 2 + _
+                            (across - nearAcross) ^ 2)
+                        If offset < 0.01 And InLeg(h, _
+                            vCircle(0) / IN_M, vCircle(1) / IN_M) Then
+                            dia = 2# * vCyl(6) / IN_M
+                            MeasureRound = True
+                            Exit Function
+                        End If
                     End If
-                End If
+                Next j
             End If
         End If
     Next i
@@ -881,6 +1036,7 @@ Private Function ReadBack( _
     Dim along As Double
     Dim across As Double
     Dim angle As Double
+    Dim slotLen As Double
     Dim i As Long
     Dim found As Boolean
 
@@ -901,7 +1057,7 @@ Private Function ReadBack( _
     Loop
     If Not found Then Exit Function
 
-    ExpectedEnvelope eX, eY
+    ExpectedEnvelope eX, eY, x, y
     Set swPart = swModel
     vBox = swPart.GetPartBox(True)
     Check "folded_x", eX, Abs(vBox(3) - vBox(0)) / IN_M, TOL_IN
@@ -909,13 +1065,28 @@ Private Function ReadBack( _
     Check "folded_width", BBWidth, Abs(vBox(5) - vBox(2)) / IN_M, TOL_IN
 
     For i = 1 To BBHoleCount
-        If Not MeasureHole(swModel, i, dia, along, across) Then
-            NoteFail "hole " & i & " not found in model"
-            Exit Function
+        If BBSlotLength(i) > 0# Then
+            If Not MeasureSlot(swModel, i, dia, slotLen, _
+                along, across) Then
+                NoteFail "slot " & i & " not found in model"
+                Exit Function
+            End If
+            Check "hole_" & i & "_slot_width", mHoleMin(i), dia, TOL_IN
+            Check "hole_" & i & "_slot_length", _
+                BBSlotLength(i), slotLen, TOL_IN
+        Else
+            If Not MeasureHole(swModel, i, dia, along, across) Then
+                NoteFail "hole " & i & " not found in model"
+                Exit Function
+            End If
+            Check "hole_" & i & "_diameter", mHoleMin(i), dia, TOL_IN
         End If
-        Check "hole_" & i & "_diameter", mHoleMin(i), dia, TOL_IN
         Check "hole_" & i & "_along", BBHoleAlong(i), along, TOL_IN
         Check "hole_" & i & "_across", BBHoleAcross(i), across, TOL_IN
+        BBMeasSize(i) = dia
+        BBMeasLength(i) = slotLen
+        BBMeasAlong(i) = along
+        BBMeasAcross(i) = across
 
         If BBHoleSunk(i) Then
             If Not MeasureSink(swModel, i, dia, angle) Then Exit Function
@@ -940,6 +1111,16 @@ Private Function ReadBack( _
 End Function
 
 Public Function HoleNote(ByVal h As Long) As String
+    If BBSlotLength(h) > 0# Then
+        HoleNote = "Slot " & h & ": " & BBHoleScrew(h) & " " & _
+            BBHoleFit(h) & " fit, width " & _
+            Format(mHoleMin(h), "0.000") & " to " & _
+            Format(mHoleMax(h), "0.000") & ", length " & _
+            Format(BBSlotLength(h), "0.000") & " " & _
+            IIf(BBSlotAcross(h), "across", "along") & " the leg"
+        Exit Function
+    End If
+
     HoleNote = "Hole " & h & ": " & BBHoleScrew(h) & " " & BBHoleFit(h) & _
         " fit, diameter " & Format(mHoleMin(h), "0.000") & " to " & _
         Format(mHoleMax(h), "0.000")
@@ -967,4 +1148,66 @@ End Sub
 Public Function RecheckBentBracket(ByVal swApp As Object) As Boolean
     BBFailNote = ""
     RecheckBentBracket = ReadBack(swApp, swApp.ActiveDoc)
+End Function
+
+' ==========================================
+' FOR THE DRAWING
+' ==========================================
+Public Sub LegGeometry( _
+    ByVal leg As Long, _
+    ByRef px As Double, _
+    ByRef py As Double, _
+    ByRef dx As Double, _
+    ByRef dy As Double)
+
+    px = mPX(leg)
+    py = mPY(leg)
+    dx = mDX(leg)
+    dy = mDY(leg)
+End Sub
+
+Public Sub BentEnvelope(ByRef sizeX As Double, ByRef sizeY As Double)
+    Dim minX As Double
+    Dim minY As Double
+
+    ExpectedEnvelope sizeX, sizeY, minX, minY
+End Sub
+
+Public Sub BentCorner(ByRef minX As Double, ByRef minY As Double)
+    Dim sizeX As Double
+    Dim sizeY As Double
+
+    ExpectedEnvelope sizeX, sizeY, minX, minY
+End Sub
+
+Public Sub RecordCheck( _
+    ByVal name As String, _
+    ByVal expected As Double, _
+    ByVal measured As Double)
+
+    Check name, expected, measured, TOL_IN
+End Sub
+
+Public Function HoleSizeText(ByVal h As Long) As String
+    HoleSizeText = Format(BBMeasSize(h), "0.000")
+    If BBSlotLength(h) > 0# Then
+        HoleSizeText = HoleSizeText & " x " & _
+            Format(BBMeasLength(h), "0.000") & " SLOT"
+    ElseIf BBHoleSunk(h) Then
+        HoleSizeText = HoleSizeText & " CSK " & _
+            Format(mSinkDia(h), "0.000") & " x " & _
+            Format(BBHoleAngle(h), "0") & " DEG"
+    End If
+End Function
+
+' Distance of a hole from the start of the flat sheet
+Public Function FlatAlong(ByVal h As Long) As Double
+    Dim i As Long
+    Dim total As Double
+
+    For i = 1 To BBHoleLeg(h) - 1
+        total = total + StraightEnd(i) - StraightStart(i) + _
+            PI_N / 2# * (BBRadius + BBKFactor * BBThickness)
+    Next i
+    FlatAlong = total + BBHoleAlong(h) - StraightStart(BBHoleLeg(h))
 End Function
