@@ -29,3 +29,6 @@ The first drawing with slanted bends passed every check, but the leg labels of B
 
 **The flat pattern DXF would have cut the bend lines.**
 SOLIDWORKS put the bend lines on the same layer as the outline, only in gray. A laser that sorts by layer could cut the part into strips. All size checks had passed. The bend lines are now removed and replaced by etched marks, and the check fails if one is left on the cut layer.
+
+**A laser would have cut the countersinks as large holes.**
+When the countersink is on the face that the laser sees, SOLIDWORKS also writes its outer circle into the flat pattern. The 0.281 hole of B-007 would have become a 0.531 hole. The files were already published. A new check, which compares the total cut length with the request, failed on its first run and showed the error. The outer circles are now removed.

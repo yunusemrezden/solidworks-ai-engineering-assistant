@@ -312,6 +312,11 @@ Public Function CheckBentBracket() As String
         CheckBentBracket = "Use 2 to 20 legs"
         Exit Function
     End If
+    If BBMaterial <> "" And Not MaterialKnown() Then
+        CheckBentBracket = "Material " & BBMaterial & _
+            " is not in the table"
+        Exit Function
+    End If
     If EtchMarkCount() = 0 Then
         CheckBentBracket = "Too narrow for the etched bend marks"
         Exit Function

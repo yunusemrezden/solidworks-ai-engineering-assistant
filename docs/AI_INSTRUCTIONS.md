@@ -39,6 +39,7 @@ Rules
 - Walk along the profile. `+90` turns left and `-90` turns right. The material is on the left.
 - Bends may be any angle from 5 to 135 degrees, such as `+45` or `-22.5`. This is the bend angle: how far the sheet turns away from flat. 0 is flat.
 - Drawings often give the inside angle between the legs instead. Bend angle = 180 - inside angle. If the request does not say which one is meant and the angle is not 90, use the status `guessed`.
+- `material` is optional: `A36`, `304` or `5052-H32`. Leave the whole entry out if the request names no material. If it only says "steel" or "aluminum", choose one and use the status `guessed`.
 - `legs` are measured on side A, the face on the right, from sharp corner to sharp corner.
 - `along` starts at the first sharp corner of that leg. `across` starts at one side edge.
 - `screw` is `#10`, `1/4` or `5/16`. `fit` is `close`, `normal` or `loose` (ASME B18.2.8).
@@ -51,11 +52,12 @@ Rules
   "part_id": "B-002",
   "part_type": "bent_bracket",
   "units": "in",
-  "request": "Hat bracket, 1/8 thick, 3 wide, with a #10 clearance hole in each foot.",
+  "request": "Hat bracket, A36 steel, 1/8 thick, 3 wide, with a #10 clearance hole in each foot.",
   "thickness": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
   "inside_radius": {"value": 0.15, "status": "confirmed", "source": "stated in request"},
   "k_factor": {"value": 0.42, "status": "estimated", "source": "example value, verify with press brake data"},
   "width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
   "legs": {"value": "1.5, 1.5, 3, 1.5, 1.5", "status": "confirmed", "source": "stated in request"},
   "bends": {"value": "+90, -90, -90, +90", "status": "confirmed", "source": "stated in request"},
   "hole_count": 2,

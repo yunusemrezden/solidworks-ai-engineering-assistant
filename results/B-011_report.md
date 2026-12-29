@@ -30,6 +30,8 @@ Model and drawing match the spec
 | flat_small | 0.12500 | 0.12500 | PASS |
 | flat_middle | 5.00000 | 5.00000 | PASS |
 | flat_large | 11.49975 | 11.49975 | PASS |
+| volume | 7.17377 | 7.17377 | PASS |
+| cut_length | 35.70308 | 35.70308 | PASS |
 | drawing_leg_1 | 2.00000 | 2.00000 | PASS |
 | drawing_leg_2 | 6.00000 | 6.00000 | PASS |
 | drawing_angle_3 | 135.00000 | 135.00000 | PASS |
@@ -37,4 +39,15 @@ Model and drawing match the spec
 | drawing_flat_width | 5.00000 | 5.00000 | PASS |
 | drawing_flat_length | 11.49975 | 11.49975 | PASS |
 
-Not checked: material, strength, tooling, bend order, springback. An engineer must approve before fabrication.
+## Material and press brake estimate
+
+- Cut length: 35.7 in, measured in the DXF
+- Material: 5052-H32
+- Weight: 0.70 lb, from the volume of the CAD model
+- Die opening: 1.0 in, which gives an inside radius of about 0.120 in
+- Force: about 2.1 US tons for each bend
+- No warnings
+
+Air bending rules of thumb. Check them against your own tooling and press brake data.
+
+Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.

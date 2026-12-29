@@ -31,6 +31,8 @@ INPUTS = {
                   "k_factor", "flange_length", "bend_angle"],
     "bent_bracket": ["thickness", "inside_radius", "k_factor", "width", "legs", "bends"],
 }
+# Word that must be in the request before a material counts as confirmed
+MATERIALS = {"A36": "a36", "304": "304", "5052-H32": "5052"}
 HOLE_NUMBERS = ("along", "across", "length", "angle")
 
 
@@ -116,6 +118,8 @@ def entries(spec):
         count = spec.get("hole_count")
         if not isinstance(count, int) or not 0 <= count <= 20:
             raise SpecError("hole_count must be 0 to 20")
+        if "material" in spec:
+            names.append("material")
         names += [f"hole_{n}" for n in range(1, count + 1)]
 
     result = []
@@ -129,6 +133,8 @@ def entries(spec):
             raise SpecError(f"{name} has no source")
         if name.startswith("hole_"):
             claimed = [entry[k] for k in HOLE_NUMBERS if k in entry]
+        elif name == "material":
+            claimed = []
         else:
             value = entry.get("value")
             claimed = value.split(",") if isinstance(value, str) else [value]
@@ -151,6 +157,13 @@ def distrust(spec, request):
             entry["source"] = "AI said confirmed, but the request does not state " + \
                               ", ".join(f"{v:g}" for v in missing)
             changed.append(name)
+    material = spec.get("material")
+    if material and material["status"] == "confirmed":
+        word = MATERIALS.get(str(material.get("value")).upper(), str(material.get("value")))
+        if word.lower() not in request.lower():
+            material["status"] = "guessed"
+            material["source"] = "AI said confirmed, but the request does not name this material"
+            changed.append("material")
     return changed
 
 
@@ -281,6 +294,10 @@ def main():
         sys.path.insert(0, str(ROOT / "tools"))
         import verify_results
         mismatches = verify_results.main(ROOT / "specs", folder / "results.csv")
+        for report in folder.glob("*_report.md"):
+            for line in report.read_text().splitlines():
+                if line.startswith(("- Weight", "- Force", "- Die", "- WARNING")):
+                    print(line[2:])
         pdf = next(folder.glob("*.pdf"), None)
         print(f"Results: {folder}")
         if pdf:

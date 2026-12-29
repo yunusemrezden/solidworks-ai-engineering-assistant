@@ -103,6 +103,7 @@ def expected_bent(spec):
             want[f"drawing_angle_{n}"] = 180 - abs(b)
     want["drawing_width"] = want["drawing_flat_width"] = w
     want["drawing_flat_length"] = flat
+    want["volume"], want["cut_length"] = volume_and_cut(spec, flat)
     return want
 
 
@@ -192,6 +193,69 @@ def corner(spec, i):
     return setback - math.radians(abs(b)) * (r + k * t) / 2
 
 
+# Density lb/in3, air bend radius as a part of the die opening, tonnage factor
+MATERIALS = {"A36": (0.284, 0.16, 1.0), "304": (0.289, 0.21, 1.4), "5052-H32": (0.097, 0.12, 0.55)}
+DIES = (0.25, 0.3125, 0.375, 0.5, 0.625, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6)
+
+
+def volume_and_cut(spec, flat):
+    """Volume of the bent part and length of all cuts in the flat sheet."""
+    t, r, k, w = (spec[n]["value"] for n in ("thickness", "inside_radius", "k_factor", "width"))
+    bends = [abs(math.radians(float(x))) for x in spec["bends"]["value"].split(",")]
+    # The flat sheet has the length of the neutral line, the volume that of the middle line
+    volume = t * w * (flat + sum(b * (t / 2 - k * t) for b in bends))
+    cut = 2 * (flat + w)
+    for n in range(1, spec["hole_count"] + 1):
+        h = spec[f"hole_{n}"]
+        d = HOLES[h["screw"], h["fit"]]
+        extra = h["length"] - d if h["head"] == "slot" else 0
+        volume -= t * (math.pi * d * d / 4 + d * extra)
+        cut += math.pi * d + 2 * extra
+        if h["head"] == "countersunk":
+            big, tan = HEADS[h["screw"]], math.tan(math.radians(h["angle"]) / 2)
+            # Cone up to its tip, minus the small tip, minus the hole already counted
+            volume -= math.pi / 24 * (big ** 3 - d ** 3) / tan - math.pi * d * d / 4 * (big - d) / 2 / tan
+    return volume, cut
+
+
+def check_bending(spec, rows, name):
+    """Weight, die, radius, tons and leg lengths, compared with the macro."""
+    material = spec.get("material", {}).get("value", "").upper()
+    if not material:
+        return 0 if not rows else 1
+    density, part, factor = MATERIALS[material]
+    t, r, w = (spec[n]["value"] for n in ("thickness", "inside_radius", "width"))
+    legs = [float(x) for x in spec["legs"]["value"].split(",")]
+    bends = [float(x) for x in spec["bends"]["value"].split(",")]
+    tans = [math.tan(math.radians(abs(b)) / 2) for b in bends]
+    gaps = [0] + [(r + t if b > 0 else r) * q for b, q in zip(bends, tans)] + [0]
+    die = min((d for d in DIES if d >= 6 * t - 1e-9), key=lambda d: (round(abs(d - r / part), 9), d))
+    flat = expected_bent(spec)["drawing_flat_length"]
+    warnings = int(abs(part * die - r) > r / 4)
+    places, want = bend_lines(spec), []
+    for i, (b, q) in enumerate(zip(bends, tans)):
+        needed = die / 2 / math.cos(math.radians(abs(b)) / 2)
+        free = min(legs[i] - gaps[i], legs[i + 1] - gaps[i + 2]) + (t * q if b < 0 else 0)
+        warnings += (free < needed - 1e-6) + (abs(b) > 90)
+        for n in range(1, spec["hole_count"] + 1):
+            h = spec[f"hole_{n}"]
+            j = h["leg"] - 1
+            along = h["along"] if j == 0 else places[j - 1] + h["along"] - corner(spec, j - 1)
+            reach = HOLES[h["screw"], h["fit"]] / 2
+            if h["head"] == "countersunk":
+                reach = HEADS[h["screw"]] / 2
+            elif h["head"] == "slot" and h["direction"] == "along":
+                reach = h["length"] / 2
+            warnings += abs(along - places[i]) - reach < die / 2 - 1e-6
+        want.append([i + 1, density * volume_and_cut(spec, flat)[0], die, part * die,
+                     575 * t * t / die * w / 12 * factor, needed, free])
+    want = [row + [warnings] for row in want]
+    if len(want) != len(rows) or any(abs(a - b) > TOL_IN for x, y in zip(want, rows) for a, b in zip(x, y)):
+        print(f"{name}: press brake estimate differs, expected {want}, got {rows}")
+        return 1
+    return 0
+
+
 def read_dxf(path):
     """Return the size of the drawing in inch, all circles and arcs, and all lines."""
     lines = path.read_text(errors="replace").splitlines()
@@ -206,7 +270,7 @@ def read_dxf(path):
             items.append((value, []))
         elif inside and items:
             items[-1][1].append((code, value))
-    xs, ys, rounds, segments = [], [], [], []
+    xs, ys, rounds, segments, arcs = [], [], [], [], []
     for kind, data in items:
         num = lambda c: [float(v) * scale for k, v in data if k == c]
         if kind == "LINE":
@@ -219,7 +283,10 @@ def read_dxf(path):
             ys += num("20")
         elif kind in ("CIRCLE", "ARC"):
             rounds.append((kind, num("10")[0], num("20")[0], num("40")[0]))
-    return max(xs) - min(xs), max(ys) - min(ys), rounds, segments
+            turn = {c: float(v) for c, v in data if c in ("50", "51")}
+            sweep = (turn.get("51", 360) - turn.get("50", 0)) % 360 or 360
+            arcs.append((kind, math.radians(sweep) * num("40")[0]))
+    return max(xs) - min(xs), max(ys) - min(ys), rounds, segments, arcs
 
 
 def check_dxf(spec, path, name):
@@ -227,13 +294,18 @@ def check_dxf(spec, path, name):
         print(f"{name}: flat DXF missing")
         return 1
     want = expected_bent(spec)
-    size_x, size_y, rounds, segments = read_dxf(path)
+    size_x, size_y, rounds, segments, arcs = read_dxf(path)
     bad = check_etch(spec, segments, rounds, name)
     pair = sorted((size_x, size_y))
     for got, target in zip(pair, sorted((want["drawing_flat_width"], want["drawing_flat_length"]))):
         if abs(got - target) > TOL_IN:
             bad += 1
             print(f"{name}: DXF size expected {target:.5f}, got {got:.5f}")
+    cut = sum(math.dist(s[2:4], s[4:6]) for s in segments if s[0] != "ETCH")
+    cut += sum(length for *_, length in arcs)
+    if abs(cut - want["cut_length"]) > 0.001:
+        bad += 1
+        print(f"{name}: DXF cut length expected {want['cut_length']:.4f}, got {cut:.4f}")
     for n in range(1, spec["hole_count"] + 1):
         h = spec[f"hole_{n}"]
         radius = HOLES[h["screw"], h["fit"]] / 2
@@ -270,6 +342,11 @@ def main(spec_dir, results):
     if checks.exists():
         for spec, key, _, value, _ in csv.reader(checks.read_text().splitlines()):
             bent.setdefault(spec, {})[key] = float(value)
+    bending = {}
+    estimate = Path(results).with_name("bending.csv")
+    if estimate.exists():
+        for spec, *values in csv.reader(estimate.read_text().splitlines()):
+            bending.setdefault(spec, []).append([float(v) for v in values])
     with open(results, newline="") as f:
         for row in csv.DictReader(f):
             if row["outcome"] != "PASS":
@@ -279,6 +356,7 @@ def main(spec_dir, results):
             if spec["part_type"] == "bent_bracket":
                 bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"])
                 bad += check_dxf(spec, Path(results).with_name(row["part_id"] + "_flat.dxf"), row["spec"])
+                bad += check_bending(spec, bending.get(row["spec"], []), row["spec"])
                 print(f'{row["spec"]}: checked')
                 continue
             for name, want in expected(spec).items():

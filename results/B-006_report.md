@@ -2,4 +2,4 @@
 
 Hole 1: too close to a bend or leg end
 
-Not checked: material, strength, tooling, bend order, springback. An engineer must approve before fabrication.
+Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.

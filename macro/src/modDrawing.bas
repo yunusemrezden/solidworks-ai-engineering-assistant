@@ -45,8 +45,9 @@ Public Function ExportFlatDxf( _
 End Function
 
 ' SOLIDWORKS writes the bend lines on the cut layer. They
-' are removed, and every UP bend gets short yellow marks on
-' layer ETCH. The holes and bend lines must be where they
+' are removed, like the outer circles of countersinks, which
+' a laser would cut as large holes. Every UP bend gets
+' short yellow marks on layer ETCH. The holes and bend lines must be where they
 ' were calculated, seen from the etched face. If they are
 ' mirrored, the sheet is turned over.
 Private Function EtchBendLines(ByVal dxfPath As String) As String
@@ -119,6 +120,9 @@ Private Function EtchBendLines(ByVal dxfPath As String) As String
             If inside Then p(n, 3) = Val(v(i + 1)) / units
         Case "21"
             If inside Then p(n, 4) = Val(v(i + 1)) / units
+        Case "40"
+            ' A circle has no second point: keep its radius there
+            If inside Then p(n, 3) = Val(v(i + 1)) / units
         End Select
     Next i
 
@@ -160,10 +164,10 @@ Private Function EtchBendLines(ByVal dxfPath As String) As String
     mStep = "DXF handles"
     handle = HexNumber(Trim$(v(handleAt)))
     For k = 1 To n
-        If bendNo(k) > 0 Then
+        If bendNo(k) <> 0 Then
             result = result & JoinLines(v, first, atItem(k) - 1)
             first = atItem(k + 1)
-            If BendIsUp(bendNo(k)) Then
+            If MarkedBend(bendNo(k)) Then
                 For mark = 1 To EtchMarkCount()
                     result = result & EtchMark(v, atItem(k), _
                         first - 1, p, k, mark, units, handle)
@@ -179,12 +183,50 @@ Private Function EtchBendLines(ByVal dxfPath As String) As String
     k = InStr(i, result, Trim$(v(handleAt)) & vbCrLf)
     result = Left$(result, k - 1) & Hex$(handle) & _
         Mid$(result, k + Len(Trim$(v(handleAt))))
+    mStep = "cut length"
+    BBMeasCut = 0#
+    For k = 1 To n
+        If kind(k) = "LINE" And bendNo(k) = 0 Then
+            BBMeasCut = BBMeasCut + _
+                Sqr((p(k, 3) - p(k, 1)) ^ 2 + (p(k, 4) - p(k, 2)) ^ 2)
+        ElseIf bendNo(k) = 0 Then
+            BBMeasCut = BBMeasCut + ArcLength(v, atItem(k), _
+                atItem(k + 1)) / units
+        End If
+    Next k
+    RecordCheck "cut_length", ExpectedCutLength(), BBMeasCut
+
     mStep = "write DXF"
     WriteDxf dxfPath, result
     Exit Function
 
 Failed:
     EtchBendLines = "DXF step " & mStep & ": " & Err.Description
+End Function
+
+Private Function ArcLength( _
+    ByVal v As Variant, _
+    ByVal first As Long, _
+    ByVal nextItem As Long) As Double
+
+    Dim i As Long
+    Dim radius As Double
+    Dim a1 As Double
+    Dim a2 As Double
+
+    a2 = 360#
+    For i = first + 2 To nextItem - 1 Step 2
+        Select Case Trim$(v(i))
+        Case "40"
+            radius = Val(v(i + 1))
+        Case "50"
+            a1 = Val(v(i + 1))
+        Case "51"
+            a2 = Val(v(i + 1))
+        End Select
+    Next i
+    If a2 <= a1 Then a2 = a2 + 360#
+    ArcLength = radius * (a2 - a1) * 3.14159265358979 / 180#
 End Function
 
 Private Function HexNumber(ByVal text As String) As Long
@@ -194,6 +236,10 @@ Private Function HexNumber(ByVal text As String) As Long
         HexNumber = HexNumber * 16 + _
             InStr("0123456789ABCDEF", UCase$(Mid$(text, i, 1))) - 1
     Next i
+End Function
+
+Private Function MarkedBend(ByVal number As Long) As Boolean
+    If number > 0 Then MarkedBend = BendIsUp(number)
 End Function
 
 Private Function ReadDxf(ByVal path As String) As String
@@ -303,7 +349,8 @@ Private Function DxfNumber(ByVal x As Double) As String
 End Function
 
 ' Finds the sheet in the DXF as seen from the etched face.
-' bendNo tells which bend a line is, 0 for a cut line.
+' bendNo tells which bend a line is, 0 for a cut line, -1 for
+' the outer circle of a countersink, which must not be cut.
 Private Function MatchFlat( _
     ByRef kind() As String, _
     ByRef p() As Double, _
@@ -420,7 +467,16 @@ Private Function FlatFits( _
                 If kind(k) = shape Then
                     If Abs(p(k, axis) - start - s * place) < 0.0001 And _
                         Abs(p(k, 3 - axis) - edge - t * across) _
-                        < 0.0001 Then found = True
+                        < 0.0001 Then
+                        If shape = "ARC" Then
+                            found = True
+                        ElseIf Abs(p(k, 3) - BBMeasSize(h) / 2#) _
+                            < 0.0001 Then
+                            found = True
+                        ElseIf BBHoleSunk(h) Then
+                            bendNo(k) = -1
+                        End If
+                    End If
                 End If
             Next k
             If Not found Then Exit Function
@@ -1487,6 +1543,17 @@ Private Function HoleTable(ByVal swDraw As SldWorks.DrawingDoc) As String
     Next h
 End Function
 
+Private Function MaterialNote() As String
+    MaterialNote = "MATERIAL: NOT SPECIFIED"
+    If MaterialKnown() Then
+        MaterialNote = "MATERIAL: " & BBMaterial & "   WEIGHT " & _
+            Format(PartWeight(), "0.00") & " LB"
+        If BendWarnings() <> "" Then
+            MaterialNote = MaterialNote & "   BENDING WARNINGS: SEE REPORT"
+        End If
+    End If
+End Function
+
 Private Function BendNote() As String
     Dim i As Long
 
@@ -1511,8 +1578,9 @@ Private Function PartNotes( _
         "ETCH UP BENDS (MAGENTA): " & Format(ETCH_LENGTH, "0.000") & _
         " LONG, " & Format(ETCH_MARGIN, "0.000") & _
         " FROM EDGE. DO NOT CUT." & vbCrLf & _
-        "MATERIAL AND TOLERANCES: NOT SPECIFIED" & vbCrLf & _
-        "ENGINEER APPROVAL REQUIRED BEFORE FABRICATION"
+        MaterialNote() & vbCrLf & _
+        "TOLERANCES: NOT SPECIFIED. ENGINEER APPROVAL REQUIRED " & _
+        "BEFORE FABRICATION"
 End Function
 
 Private Sub AddNote( _

@@ -33,6 +33,19 @@ class Distrust(unittest.TestCase):
             self.assertNotIn(name, changed)
 
 
+class Material(unittest.TestCase):
+    def test_invented_material_is_not_confirmed(self):
+        s = spec("B-007")
+        self.assertNotIn("material", mb.distrust(s, s["request"]))
+        s["material"]["value"] = "304"
+        self.assertIn("material", mb.distrust(s, s["request"]))
+        self.assertEqual(s["material"]["status"], "guessed")
+
+    def test_material_is_optional(self):
+        s = spec("B-005")
+        self.assertNotIn("material", [name for name, _, _ in mb.entries(s)])
+
+
 class Review(unittest.TestCase):
     def test_no_means_no(self):
         s = spec("L-003")

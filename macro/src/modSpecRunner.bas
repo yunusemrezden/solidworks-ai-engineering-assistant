@@ -150,6 +150,10 @@ Private Sub RunOneSpec( _
         If BuildBentBracket(swApp, specName, outPath & "\checks.csv") Then
             SaveOutputs swApp, outPath & "\" & partId
             BBFailedChecks = ""
+            If Not MeasureVolume(swApp) Then
+                detail = "volume not measured"
+                GoTo Finish
+            End If
             detail = ExportFlatDxf(swApp, _
                 outPath & "\" & partId & "_flat.dxf")
             If detail = "" Then
@@ -157,11 +161,15 @@ Private Sub RunOneSpec( _
                     outPath & "\" & partId)
             End If
             If detail = "" And BBFailedChecks <> "" Then
-                detail = "Drawing does not match: " & BBFailedChecks
+                detail = "Output does not match: " & BBFailedChecks
             End If
             If detail = "" Then
                 outcome = "PASS"
                 detail = "Model and drawing match the spec"
+                If BendWarnings() <> "" Then
+                    detail = detail & ". Bending: see warnings"
+                End If
+                WriteBendingRow outPath, specName
             End If
         Else
             detail = "Build or read-back check failed"
@@ -316,6 +324,14 @@ Private Function LoadBentSpec(ByVal json As String) As String
     BBKFactor = ReadNumber(json, "k_factor", guessed)
     BBWidth = ReadNumber(json, "width", guessed)
 
+    ' Optional: without a material there is no weight and no
+    ' press brake estimate
+    BBMaterial = ""
+    If InStr(1, json, """material""", vbBinaryCompare) > 0 Then
+        BBMaterial = UCase$(Trim$(ReadField(json, "material", "value")))
+        NoteStatus json, "material", guessed
+    End If
+
     NoteStatus json, "legs", guessed
     parts = Split(ReadField(json, "legs", "value"), ",")
     BBLegCount = UBound(parts) + 1
@@ -449,9 +465,71 @@ Private Sub WriteBentReport( _
         AppendLine path, ""
     End If
 
-    AppendLine path, "Not checked: material, strength, tooling, " & _
-        "bend order, springback. An engineer must approve before " & _
+    If outcome = "PASS" Then WriteBendingReport path
+
+    AppendLine path, "Not checked: strength, collisions with the " & _
+        "press brake, bend order, springback. An engineer must approve before " & _
         "fabrication."
+End Sub
+
+' For tools\verify_results.py
+Private Sub WriteBendingRow( _
+    ByVal outPath As String, _
+    ByVal specName As String)
+
+    Dim i As Long
+
+    If Not MaterialKnown() Then Exit Sub
+    For i = 1 To BBLegCount - 1
+        AppendLine outPath & "\bending.csv", specName & "," & i & "," & _
+            Num5(PartWeight()) & "," & Num5(DieOpening()) & "," & _
+            Num5(AirBendRadius()) & "," & Num5(BendTons()) & "," & _
+            Num5(NeededLeg(i)) & "," & Num5(AvailableLeg(i)) & "," & _
+            CountLines(BendWarnings())
+    Next i
+End Sub
+
+Private Function Num5(ByVal x As Double) As String
+    Num5 = Replace(Format(x, "0.00000"), ",", ".")
+End Function
+
+Private Function CountLines(ByVal text As String) As Long
+    CountLines = UBound(Split(text & " ", vbCrLf))
+End Function
+
+Private Sub WriteBendingReport(ByVal path As String)
+    Dim lines() As String
+    Dim i As Long
+
+    AppendLine path, "## Material and press brake estimate"
+    AppendLine path, ""
+    AppendLine path, "- Cut length: " & Format(BBMeasCut, "0.0") & _
+        " in, measured in the DXF"
+    If Not MaterialKnown() Then
+        AppendLine path, "- Material not specified: no weight and no " & _
+            "press brake estimate"
+        AppendLine path, ""
+        Exit Sub
+    End If
+
+    AppendLine path, "- Material: " & BBMaterial
+    AppendLine path, "- Weight: " & Format(PartWeight(), "0.00") & _
+        " lb, from the volume of the CAD model"
+    AppendLine path, "- Die opening: " & Format(DieOpening(), "0.0###") & _
+        " in, which gives an inside radius of about " & _
+        Format(AirBendRadius(), "0.000") & " in"
+    AppendLine path, "- Force: about " & Format(BendTons(), "0.0") & _
+        " US tons for each bend"
+
+    lines = Split(BendWarnings(), vbCrLf)
+    For i = 0 To UBound(lines)
+        If lines(i) <> "" Then AppendLine path, "- WARNING: " & lines(i)
+    Next i
+    If BendWarnings() = "" Then AppendLine path, "- No warnings"
+    AppendLine path, ""
+    AppendLine path, "Air bending rules of thumb. Check them " & _
+        "against your own tooling and press brake data."
+    AppendLine path, ""
 End Sub
 
 ' ==========================================

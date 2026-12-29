@@ -31,6 +31,8 @@ Model and drawing match the spec
 | flat_small | 0.12500 | 0.12500 | PASS |
 | flat_middle | 3.00000 | 3.00000 | PASS |
 | flat_large | 8.57235 | 8.57235 | PASS |
+| volume | 3.22860 | 3.22860 | PASS |
+| cut_length | 24.53327 | 24.53327 | PASS |
 | drawing_leg_1 | 1.50000 | 1.50000 | PASS |
 | drawing_leg_2 | 1.50000 | 1.50000 | PASS |
 | drawing_leg_3 | 3.00000 | 3.00000 | PASS |
@@ -40,4 +42,9 @@ Model and drawing match the spec
 | drawing_flat_width | 3.00000 | 3.00000 | PASS |
 | drawing_flat_length | 8.57235 | 8.57235 | PASS |
 
-Not checked: material, strength, tooling, bend order, springback. An engineer must approve before fabrication.
+## Material and press brake estimate
+
+- Cut length: 24.5 in, measured in the DXF
+- Material not specified: no weight and no press brake estimate
+
+Not checked: strength, collisions with the press brake, bend order, springback. An engineer must approve before fabrication.

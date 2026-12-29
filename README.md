@@ -16,13 +16,13 @@ request -> AI -> form (JSON) -> engineer approves -> VBA engine -> part, STEP, f
 
 ## Example
 
-> Hat bracket with four 90 degree bends, 3/16 thick, 3/16 inside radius, 4 wide. Feet 2.5, walls 2.5, top 5. One 1/4 slot, 1 inch long, across each foot. In the top, two 1/4 flat head screws and one 5/16 clearance hole in the middle.
+> Hat bracket with four 90 degree bends, 3/16 thick, 3/16 inside radius, 4 wide. Feet 2.5, walls 2.5, top 5. One 1/4 slot, 1 inch long, across each foot. In the top, two 1/4 flat head screws and one 5/16 clearance hole in the middle. A36 steel.
 
 That request became [this form](specs/B-007.json), [this drawing](results/B-007.pdf), [this flat pattern](results/B-007_flat.dxf) and [this report](results/B-007_report.md). SOLIDWORKS needed 14 seconds.
 
 ## Results
 
-All fifteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+All seventeen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -37,6 +37,8 @@ All fifteen example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 | B-009 | Hook, bends of 30, 120, 22.5 and 135 degrees | **PASS** | 12.13873 / 12.13873 |
 | B-010 | Triangle that closes on itself | **REJECTED**, leg 4 runs into leg 1 | not built |
 | B-011 | Cover, 2 bends down and 1 up, off-centre holes | **PASS** | 11.49975 / 11.49975 |
+| B-012 | Shallow channel, 304 stainless | **PASS**, 3 bending warnings | 4.00000 / 4.00000 |
+| B-013 | Titanium, not in the material table | **REJECTED** | not built |
 | L-001 | L bracket, 10 x 6 base | **PASS** | 7.95387 / 7.95387 |
 | L-002 | L bracket, 4 x 3 base | **PASS** | 5.44096 / 5.44096 |
 | L-003 | "medium gauge", so the thickness is a guess | **BLOCKED** until confirmed | not built |
@@ -55,6 +57,7 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 - **The model is measured.** Size, flat size, every leg length and bend angle, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
 - **The laser file is checked too.** SOLIDWORKS writes full bend lines on the cut layer. The macro replaces them with short yellow marks on an `ETCH` layer, only on bends that go up, and turns the sheet over if most bends go down. `verify_results.py` then checks the marks and that no hole is mirrored.
+- **It asks whether the part can be bent.** For A36, 304 and 5052-H32 the report gives weight, cut length, die opening, the radius that air bending will really give, and tons. It warns when a leg is too short for the die or a hole lies over the die opening ([example](results/B-012_report.md)).
 - **The checks were tested with wrong answers.** Eighteen wrong values, one at a time, for legs, bend angles, holes, countersinks and slots. All 18 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
@@ -97,7 +100,8 @@ python -m unittest discover tests
 - The drawing has no tolerances or material. An engineer adds them.
 - Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.
-- Strength, tooling, bend order and springback are not checked. No part has been fabricated and measured yet. An engineer must approve every part before fabrication.
+- The press brake numbers are air bending rules of thumb for generic dies. Published percentages for 5052 differ between sources.
+- Strength, collisions with the press brake, bend order and springback are not checked. No part has been fabricated and measured yet. An engineer must approve every part before fabrication.
 
 ## How AI was used
 
