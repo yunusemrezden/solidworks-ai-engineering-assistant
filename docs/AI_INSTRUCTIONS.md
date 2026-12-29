@@ -5,11 +5,11 @@ You can also copy a file from `specs/` and edit it by hand.
 
 ---
 
-Convert the request into one JSON object in exactly the format below. Return only the JSON.
+Convert the request into one JSON object. Use the first format for one bend, the second for several bends or any holes. Return only the JSON.
 
 Rules
 
-1. `part_type` is `l_bracket` and `units` is `in`. Convert millimetres to inches and say so in `source`.
+1. `units` is `in`. Convert millimetres to inches and say so in `source`.
 2. Give every input a `status`:
    - `confirmed`: the request states the value.
    - `estimated`: taken from a named table or rule. Name it in `source`.
@@ -31,5 +31,32 @@ Rules
   "k_factor": {"value": 0.44, "status": "estimated", "source": "example shop value"},
   "flange_length": {"value": 2, "status": "confirmed", "source": "stated in request"},
   "bend_angle": {"value": 90, "status": "confirmed", "source": "stated in request"}
+}
+```
+
+## Several bends and holes
+
+- Walk along the profile. `+90` turns left and `-90` turns right. The material is on the left.
+- `legs` are measured on side A, the face on the right, from sharp corner to sharp corner.
+- `along` starts at the first sharp corner of that leg. `across` starts at one side edge.
+- `screw` is `#10`, `1/4` or `5/16`. `fit` is `close`, `normal` or `loose` (ASME B18.2.8).
+- `head` is `plain` or `countersunk`. Inch flat head screws use an 82 degree `angle`.
+- Every hole needs a `status` and a `source`, like every other input.
+
+```json
+{
+  "part_id": "B-002",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Hat bracket, 1/8 thick, 3 wide, with a #10 clearance hole in each foot.",
+  "thickness": {"value": 0.125, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.15, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.42, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "1.5, 1.5, 3, 1.5, 1.5", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+90, -90, -90, +90", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 2,
+  "hole_1": {"leg": 1, "along": 0.75, "across": 1.5, "screw": "#10", "fit": "normal", "head": "plain", "face": "A", "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"leg": 5, "along": 0.75, "across": 1.5, "screw": "#10", "fit": "normal", "head": "plain", "face": "A", "status": "confirmed", "source": "stated in request"}
 }
 ```

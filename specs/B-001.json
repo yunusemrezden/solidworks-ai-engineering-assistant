@@ -1,0 +1,18 @@
+{
+  "part_id": "B-001",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Step bracket, 3/16 thick, 4 wide, four 3 inch legs with alternating 90 degree bends. Two 1/4 flat head screws in the first leg, two 1/4 clearance holes in the third, one close fit 5/16 hole in the last.",
+  "thickness": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.1875, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "3, 3, 3, 3", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+90, -90, +90", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 5,
+  "hole_1": {"leg": 1, "along": 1.25, "across": 1, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "A", "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"leg": 1, "along": 1.25, "across": 3, "screw": "1/4", "fit": "normal", "head": "countersunk", "angle": 82, "face": "A", "status": "confirmed", "source": "stated in request"},
+  "hole_3": {"leg": 3, "along": 1.5, "across": 1, "screw": "1/4", "fit": "normal", "head": "plain", "face": "B", "status": "confirmed", "source": "stated in request"},
+  "hole_4": {"leg": 3, "along": 1.5, "across": 3, "screw": "1/4", "fit": "normal", "head": "plain", "face": "B", "status": "confirmed", "source": "stated in request"},
+  "hole_5": {"leg": 4, "along": 1.75, "across": 2, "screw": "5/16", "fit": "close", "head": "plain", "face": "A", "status": "confirmed", "source": "stated in request"}
+}

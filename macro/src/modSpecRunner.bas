@@ -99,6 +99,7 @@ Private Sub RunOneSpec( _
     Dim outcome As String
     Dim detail As String
     Dim guessed As String
+    Dim bent As Boolean
     Dim startTime As Double
     Dim elapsed As Double
 
@@ -110,11 +111,33 @@ Private Sub RunOneSpec( _
 
     json = ReadTextFile(specPath)
     partId = SafeId(ReadText(json, "part_id"))
-    guessed = LoadSpec(json)
+
+    If LCase$(ReadText(json, "part_type")) = "bent_bracket" Then
+        bent = True
+        guessed = LoadBentSpec(json)
+    Else
+        guessed = LoadSpec(json)
+    End If
 
     If guessed <> "" Then
         outcome = "BLOCKED"
         detail = "Confirm guessed inputs first: " & guessed
+        GoTo Finish
+    End If
+
+    If bent Then
+        detail = CheckBentBracket()
+        If detail <> "" Then GoTo Finish
+
+        outcome = "FAIL"
+        If BuildBentBracket(swApp, specName, outPath & "\checks.csv") Then
+            SaveOutputs swApp, outPath & "\" & partId
+            outcome = "PASS"
+            detail = "Measured geometry matches the spec"
+        Else
+            detail = "Build or read-back check failed"
+            If BBFailNote <> "" Then detail = detail & ": " & BBFailNote
+        End If
         GoTo Finish
     End If
 
@@ -142,7 +165,11 @@ Finish:
     If elapsed < 0# Then elapsed = elapsed + 86400#
 
     WriteResult outPath, specName, partId, outcome, detail, elapsed
-    WriteReport outPath, partId, outcome, detail
+    If bent Then
+        WriteBentReport outPath, partId, specName, outcome, detail
+    Else
+        WriteReport outPath, partId, outcome, detail
+    End If
     AppendLine outPath & "\run_log.txt", _
         specName & " | " & partId & " | " & outcome & " | " & detail
     Exit Sub
@@ -209,6 +236,174 @@ Private Function LoadSpec(ByVal json As String) As String
 
     LoadSpec = Trim$(LoadSpec)
 End Function
+
+' ==========================================
+' BENT BRACKET SPEC
+' ==========================================
+Private Function ReadNumber( _
+    ByVal json As String, _
+    ByVal key As String, _
+    ByRef guessed As String) As Double
+
+    Dim text As String
+
+    text = ReadField(json, key, "value")
+    If Not IsPlainNumber(text) Then
+        Err.Raise 5, , key & " is not a number."
+    End If
+    NoteStatus json, key, guessed
+    ReadNumber = Val(text)
+End Function
+
+Private Sub NoteStatus( _
+    ByVal json As String, _
+    ByVal key As String, _
+    ByRef guessed As String)
+
+    Select Case LCase$(ReadField(json, key, "status"))
+        Case "confirmed", "estimated"
+        Case "guessed"
+            guessed = guessed & key & " "
+        Case Else
+            Err.Raise 5, , key & " has no valid status."
+    End Select
+End Sub
+
+Private Function LoadBentSpec(ByVal json As String) As String
+    Dim parts() As String
+    Dim guessed As String
+    Dim key As String
+    Dim text As String
+    Dim i As Long
+
+    If LCase$(ReadText(json, "units")) <> "in" Then
+        Err.Raise 5, , "Only inch specs are supported."
+    End If
+
+    BBThickness = ReadNumber(json, "thickness", guessed)
+    BBRadius = ReadNumber(json, "inside_radius", guessed)
+    BBKFactor = ReadNumber(json, "k_factor", guessed)
+    BBWidth = ReadNumber(json, "width", guessed)
+
+    NoteStatus json, "legs", guessed
+    parts = Split(ReadField(json, "legs", "value"), ",")
+    BBLegCount = UBound(parts) + 1
+    If BBLegCount < 2 Or BBLegCount > 20 Then
+        Err.Raise 5, , "Use 2 to 20 legs."
+    End If
+    For i = 1 To BBLegCount
+        text = Trim$(parts(i - 1))
+        If Not IsPlainNumber(text) Then Err.Raise 5, , "Bad leg length."
+        BBLeg(i) = Val(text)
+    Next i
+
+    NoteStatus json, "bends", guessed
+    parts = Split(ReadField(json, "bends", "value"), ",")
+    If UBound(parts) + 1 <> BBLegCount - 1 Then
+        Err.Raise 5, , "Give one bend between each pair of legs."
+    End If
+    For i = 1 To BBLegCount - 1
+        text = Trim$(parts(i - 1))
+        If text = "+90" Then
+            BBBend(i) = 90#
+        ElseIf text = "-90" Then
+            BBBend(i) = -90#
+        Else
+            Err.Raise 5, , "Bends must be +90 or -90."
+        End If
+    Next i
+
+    text = ReadText(json, "hole_count")
+    If Not IsPlainNumber(text) Then Err.Raise 5, , "Bad hole_count."
+    If Val(text) > 20 Then Err.Raise 5, , "Use up to 20 holes."
+    BBHoleCount = CLng(Val(text))
+
+    For i = 1 To BBHoleCount
+        key = "hole_" & i
+        NoteStatus json, key, guessed
+        BBHoleLeg(i) = CLng(HoleNumber(json, key, "leg"))
+        BBHoleAlong(i) = HoleNumber(json, key, "along")
+        BBHoleAcross(i) = HoleNumber(json, key, "across")
+        BBHoleScrew(i) = ReadField(json, key, "screw")
+        BBHoleFit(i) = LCase$(ReadField(json, key, "fit"))
+        BBHoleFace(i) = UCase$(ReadField(json, key, "face"))
+
+        Select Case LCase$(ReadField(json, key, "head"))
+            Case "plain"
+                BBHoleSunk(i) = False
+                BBHoleAngle(i) = 0#
+            Case "countersunk"
+                BBHoleSunk(i) = True
+                BBHoleAngle(i) = HoleNumber(json, key, "angle")
+            Case Else
+                Err.Raise 5, , key & ": head must be plain or countersunk."
+        End Select
+    Next i
+
+    LoadBentSpec = Trim$(guessed)
+End Function
+
+Private Function HoleNumber( _
+    ByVal json As String, _
+    ByVal key As String, _
+    ByVal field As String) As Double
+
+    Dim text As String
+
+    text = ReadField(json, key, field)
+    If Not IsPlainNumber(text) Then
+        Err.Raise 5, , key & " " & field & " is not a number."
+    End If
+    HoleNumber = Val(text)
+End Function
+
+Private Sub WriteBentReport( _
+    ByVal outPath As String, _
+    ByVal partId As String, _
+    ByVal specName As String, _
+    ByVal outcome As String, _
+    ByVal detail As String)
+
+    Dim path As String
+    Dim lineText As String
+    Dim cells() As String
+    Dim i As Long
+    Dim f As Integer
+
+    path = outPath & "\" & partId & "_report.md"
+    AppendLine path, "# " & partId & ": " & outcome
+    AppendLine path, ""
+    AppendLine path, detail
+    AppendLine path, ""
+
+    If outcome = "PASS" Or outcome = "FAIL" Then
+        For i = 1 To BBHoleCount
+            AppendLine path, "- " & HoleNote(i)
+        Next i
+        AppendLine path, ""
+        AppendLine path, "| Check | Expected | Measured in CAD | Result |"
+        AppendLine path, "|---|---|---|---|"
+
+        If Dir$(outPath & "\checks.csv") <> "" Then
+            f = FreeFile
+            Open outPath & "\checks.csv" For Input As #f
+            Do While Not EOF(f)
+                Line Input #f, lineText
+                cells = Split(lineText, ",")
+                If cells(0) = specName Then
+                    AppendLine path, "| " & cells(1) & " | " & _
+                        cells(2) & " | " & cells(3) & " | " & cells(4) & " |"
+                End If
+            Loop
+            Close #f
+        End If
+        AppendLine path, ""
+    End If
+
+    AppendLine path, "Not checked: material, strength, tooling, " & _
+        "bend order, springback. An engineer must approve before " & _
+        "fabrication."
+End Sub
 
 ' ==========================================
 ' MINIMAL READER FOR THE FIXED SPEC FORMAT

@@ -32,14 +32,87 @@ def expected(spec):
     }
 
 
+# ASME B18.2.8 minimum clearance hole, ASME B18.3 sharp head diameter
+HOLES = {
+    ("#10", "close"): 0.206, ("#10", "normal"): 0.221, ("#10", "loose"): 0.238,
+    ("1/4", "close"): 0.266, ("1/4", "normal"): 0.281, ("1/4", "loose"): 0.297,
+    ("5/16", "close"): 0.328, ("5/16", "normal"): 0.344, ("5/16", "loose"): 0.359,
+}
+HEADS = {"#10": 0.411, "1/4": 0.531, "5/16": 0.656}
+
+
+def expected_bent(spec):
+    t, r, k, w = (spec[n]["value"] for n in ("thickness", "inside_radius", "k_factor", "width"))
+    legs = [float(x) for x in spec["legs"]["value"].split(",")]
+    bends = [int(x) for x in spec["bends"]["value"].split(",")]
+
+    # Flat length: neutral line. A left bend has side A on its outside.
+    flat = sum(legs)
+    for b in bends:
+        side_a = r + t if b > 0 else r
+        flat += math.pi / 2 * (r + k * t) - 2 * side_a
+
+    # Envelope: walk the profile and add the thickness on the left
+    pos, step, pts = 0j, 1 + 0j, []
+    for n, leg in enumerate(legs):
+        end = pos + leg * step
+        before = 0 if n == 0 else (r + t if bends[n - 1] > 0 else r)
+        after = 0 if n == len(bends) else (r + t if bends[n] > 0 else r)
+        for q in (pos + before * step, end - after * step):
+            pts += [q, q + t * step * 1j]
+        pos = end
+        if n < len(bends):
+            step *= 1j if bends[n] > 0 else -1j
+
+    want = {
+        "thickness": t, "inside_radius": r, "k_factor": k, "folded_width": w,
+        "folded_x": max(q.real for q in pts) - min(q.real for q in pts),
+        "folded_y": max(q.imag for q in pts) - min(q.imag for q in pts),
+    }
+    want.update(zip(("flat_small", "flat_middle", "flat_large"), sorted((t, w, flat))))
+    for n in range(1, spec["hole_count"] + 1):
+        h = spec[f"hole_{n}"]
+        want[f"hole_{n}_diameter"] = HOLES[h["screw"], h["fit"]]
+        want[f"hole_{n}_along"] = h["along"]
+        want[f"hole_{n}_across"] = h["across"]
+        if h["head"] == "countersunk":
+            want[f"hole_{n}_sink_diameter"] = HEADS[h["screw"]]
+            want[f"hole_{n}_sink_angle"] = h["angle"]
+    return want
+
+
+def check_bent(spec, measured, name):
+    bad = 0
+    want = expected_bent(spec)
+    for key in sorted(want.keys() | measured.keys()):
+        if key not in want or key not in measured:
+            bad += 1
+            print(f"{name}: {key} missing from the {'spec' if key not in want else 'model'}")
+            continue
+        tol = TOL_DEG if key.endswith("angle") else TOL_IN
+        if abs(want[key] - measured[key]) > tol:
+            bad += 1
+            print(f"{name}: {key} expected {want[key]:.5f}, got {measured[key]:.5f}")
+    return bad
+
+
 def main(spec_dir, results):
     bad = 0
+    bent = {}
+    checks = Path(results).with_name("checks.csv")
+    if checks.exists():
+        for spec, key, _, value, _ in csv.reader(checks.read_text().splitlines()):
+            bent.setdefault(spec, {})[key] = float(value)
     with open(results, newline="") as f:
         for row in csv.DictReader(f):
             if row["outcome"] != "PASS":
                 print(f'{row["spec"]}: {row["outcome"]} ({row["detail"]})')
                 continue
             spec = json.loads(Path(spec_dir, row["spec"]).read_text())
+            if spec["part_type"] == "bent_bracket":
+                bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"])
+                print(f'{row["spec"]}: checked')
+                continue
             for name, want in expected(spec).items():
                 tol = TOL_DEG if name == "measured_angle" else TOL_IN
                 got = float(row[name])

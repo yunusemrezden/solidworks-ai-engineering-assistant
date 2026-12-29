@@ -421,6 +421,30 @@ Private Function CheckFlatSize( _
 End Function
 
 ' ==========================================
+' FLATTEN, MEASURE AND REFOLD (ANY PART)
+' ==========================================
+Public Function MeasureFlatPattern( _
+    ByVal swApp As Object, _
+    ByRef sizeX As Double, _
+    ByRef sizeY As Double, _
+    ByRef sizeZ As Double) As Boolean
+
+    Dim swModel As SldWorks.ModelDoc2
+    Dim swPart As SldWorks.PartDoc
+    Dim flatOK As Boolean
+
+    Set swModel = swApp.ActiveDoc
+    Set swPart = swModel
+
+    flatOK = SetFlatPatternState(swApp, swModel, False)
+    If flatOK Then GetBoxInches swPart, sizeX, sizeY, sizeZ
+
+    ' Always refold, even after a failed flatten
+    MeasureFlatPattern = _
+        SetFlatPatternState(swApp, swModel, True) And flatOK
+End Function
+
+' ==========================================
 ' TEST 025G - VALIDATORS MUST REJECT
 ' WRONG DIMENSIONS
 ' ==========================================

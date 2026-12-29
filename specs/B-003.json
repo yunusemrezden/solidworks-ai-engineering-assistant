@@ -1,0 +1,14 @@
+{
+  "part_id": "B-003",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Z bracket, 1/16 thick, 3 wide, with a #10 flat head screw in the first leg.",
+  "thickness": {"value": 0.0625, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.0625, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 3, "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "2, 2, 2", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+90, -90", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 1,
+  "hole_1": {"leg": 1, "along": 1, "across": 1.5, "screw": "#10", "fit": "normal", "head": "countersunk", "angle": 82, "face": "A", "status": "confirmed", "source": "stated in request"}
+}

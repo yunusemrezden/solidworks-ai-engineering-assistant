@@ -25,3 +25,7 @@ backups/
 # Macro runs and local macro files (they store the local path)
 output/
 *.swp
+
+# Results are published as STEP files and reports
+results/*.SLDPRT
+macro/backup/
