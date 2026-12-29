@@ -42,6 +42,9 @@ Public BBHoleFace(1 To 20) As String
 ' Where the build stopped, written to the report
 Public BBFailNote As String
 
+' Names of the checks that did not match, in order
+Public BBFailedChecks As String
+
 ' Calculated geometry, inch
 Private mPX(1 To 21) As Double
 Private mPY(1 To 21) As Double
@@ -840,6 +843,7 @@ Private Sub Check( _
     If Abs(expected - measured) > tolerance Then
         result = "FAIL"
         mAllOK = False
+        BBFailedChecks = Trim$(BBFailedChecks & " " & name)
     End If
 
     f = FreeFile
@@ -881,6 +885,7 @@ Private Function ReadBack( _
     Dim found As Boolean
 
     mAllOK = True
+    BBFailedChecks = ""
 
     Set swFeat = swModel.FirstFeature
     Do While Not swFeat Is Nothing
@@ -943,4 +948,23 @@ Public Function HoleNote(ByVal h As Long) As String
             Format(mSinkDia(h), "0.000") & " x " & _
             Format(BBHoleAngle(h), "0") & " deg on side " & BBHoleFace(h)
     End If
+End Function
+
+' ==========================================
+' FOR NEGATIVE TESTS
+' Change what is expected, then compare the
+' unchanged model again.
+' ==========================================
+Public Sub ExpectOtherHole( _
+    ByVal h As Long, _
+    ByVal holeDelta As Double, _
+    ByVal sinkDelta As Double)
+
+    mHoleMin(h) = mHoleMin(h) + holeDelta
+    mSinkDia(h) = mSinkDia(h) + sinkDelta
+End Sub
+
+Public Function RecheckBentBracket(ByVal swApp As Object) As Boolean
+    BBFailNote = ""
+    RecheckBentBracket = ReadBack(swApp, swApp.ActiveDoc)
 End Function

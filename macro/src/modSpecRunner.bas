@@ -16,6 +16,7 @@ Private Const FIELD_LIST As String = _
 
 Private mStatus(0 To 6) As String
 Private mSource(0 To 6) As String
+Private mFound As String
 
 Public Sub RunAllSpecs()
     On Error GoTo Failed
@@ -673,3 +674,143 @@ Private Sub ReportRow( _
     AppendLine path, "| " & label & " | " & _
         N5(expected) & " | " & N5(measured) & " |"
 End Sub
+
+' ==========================================
+' TEST 026A - WRONG EXPECTATIONS MUST FAIL
+' Builds B-001 once. Each case then changes one
+' expected value. The case passes only if exactly
+' the right checks report a mismatch.
+' ==========================================
+Public Sub TEST_026A()
+    On Error GoTo Failed
+
+    Dim swApp As Object
+    Dim rootPath As String
+    Dim outPath As String
+    Dim logPath As String
+    Dim json As String
+    Dim i As Long
+    Dim failures As Long
+    Dim caseName As String
+    Dim wanted As String
+    Dim accepted As Boolean
+    Dim ok As Boolean
+
+    Set swApp = Application.SldWorks
+    rootPath = ProjectRoot(swApp)
+    If Dir$(rootPath & "\output", vbDirectory) = "" Then
+        MkDir rootPath & "\output"
+    End If
+    outPath = rootPath & "\output\" & _
+        Format(Now, "yyyymmdd_hhnnss") & "_TEST_026A"
+    MkDir outPath
+    logPath = outPath & "\test_log.txt"
+
+    If swApp.GetDocumentCount > 0 Then
+        AppendLine logPath, "STOPPED: close all documents first."
+        Exit Sub
+    End If
+
+    json = ReadTextFile(rootPath & "\specs\B-001.json")
+    LoadBentSpec json
+    If CheckBentBracket() <> "" Then Err.Raise 5, , "B-001 rejected"
+
+    ok = BuildBentBracket(swApp, "BUILD", outPath & "\checks.csv")
+    AppendLine logPath, "Correct values accepted: " & _
+        IIf(ok, "PASS", "FAIL " & BBFailedChecks & " " & BBFailNote)
+    If Not ok Then
+        failures = failures + 1
+        GoTo Finish
+    End If
+
+    For i = 1 To 10
+        ' Start each case from the correct spec
+        LoadBentSpec json
+        If CheckBentBracket() <> "" Then Err.Raise 5, , "B-001 rejected"
+
+        Select Case i
+            Case 1
+                caseName = "Last leg 0.1 longer"
+                BBLeg(4) = BBLeg(4) + 0.1
+                wanted = "folded_y flat_large"
+            Case 2
+                caseName = "Part 0.1 wider"
+                BBWidth = BBWidth + 0.1
+                wanted = "folded_width flat_middle"
+            Case 3
+                caseName = "Hole 1 moved 0.005 along"
+                BBHoleAlong(1) = BBHoleAlong(1) + 0.005
+                wanted = "hole_1_along"
+            Case 4
+                caseName = "Hole 3 moved 0.005 across"
+                BBHoleAcross(3) = BBHoleAcross(3) + 0.005
+                wanted = "hole_3_across"
+            Case 5
+                caseName = "Hole 5 moved 0.5"
+                BBHoleAlong(5) = BBHoleAlong(5) - 0.5
+                wanted = "(hole 5 not found in model)"
+            Case 6
+                caseName = "Hole 3 diameter 0.005 larger"
+                ExpectOtherHole 3, 0.005, 0#
+                wanted = "hole_3_diameter"
+            Case 7
+                caseName = "Countersink 1 diameter 0.005 larger"
+                ExpectOtherHole 1, 0#, 0.005
+                wanted = "hole_1_sink_diameter"
+            Case 8
+                caseName = "Countersink 2 at 90 degrees"
+                BBHoleAngle(2) = 90#
+                wanted = "hole_2_sink_angle"
+            Case 9
+                caseName = "K-factor 0.40"
+                BBKFactor = 0.4
+                wanted = "k_factor flat_large"
+            Case 10
+                caseName = "Inside radius 0.01 larger"
+                BBRadius = BBRadius + 0.01
+                wanted = "inside_radius flat_large"
+        End Select
+
+        mFound = ""
+        accepted = RecheckNamed(swApp)
+        ok = (Not accepted) And (mFound = wanted)
+        If Not ok Then failures = failures + 1
+
+        AppendLine logPath, caseName & ": " & _
+            IIf(ok, "PASS", "FAIL") & _
+            " | wanted " & wanted & " | found " & mFound
+    Next i
+
+    LoadBentSpec json
+    If CheckBentBracket() <> "" Then Err.Raise 5, , "B-001 rejected"
+    ok = RecheckBentBracket(swApp)
+    If Not ok Then failures = failures + 1
+    AppendLine logPath, "Correct values accepted again: " & _
+        IIf(ok, "PASS", "FAIL " & BBFailedChecks & " " & BBFailNote)
+
+Finish:
+    On Error GoTo LogOnly
+    CloseGeneratedPart swApp, outPath
+    AppendLine logPath, "TEST 026A - " & _
+        IIf(failures = 0, "PASS", "FAIL, " & failures & " case(s)")
+    Exit Sub
+
+Failed:
+    AppendLine logPath, "Error " & Err.Number & ": " & Err.Description
+    failures = failures + 1
+    Resume Finish
+
+LogOnly:
+    AppendLine logPath, "TEST 026A - FAIL while closing: " & _
+        Err.Description
+End Sub
+
+' Mismatched checks, or in brackets the reason the
+' comparison could not be finished
+Private Function RecheckNamed(ByVal swApp As Object) As Boolean
+    RecheckNamed = RecheckBentBracket(swApp)
+    mFound = BBFailedChecks
+    If BBFailNote <> "" Then
+        mFound = Trim$(mFound & " (" & BBFailNote & ")")
+    End If
+End Function

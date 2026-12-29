@@ -1,0 +1,13 @@
+Correct values accepted: PASS
+Last leg 0.1 longer: PASS | wanted folded_y flat_large | found folded_y flat_large
+Part 0.1 wider: PASS | wanted folded_width flat_middle | found folded_width flat_middle
+Hole 1 moved 0.005 along: PASS | wanted hole_1_along | found hole_1_along
+Hole 3 moved 0.005 across: PASS | wanted hole_3_across | found hole_3_across
+Hole 5 moved 0.5: PASS | wanted (hole 5 not found in model) | found (hole 5 not found in model)
+Hole 3 diameter 0.005 larger: PASS | wanted hole_3_diameter | found hole_3_diameter
+Countersink 1 diameter 0.005 larger: PASS | wanted hole_1_sink_diameter | found hole_1_sink_diameter
+Countersink 2 at 90 degrees: PASS | wanted hole_2_sink_angle | found hole_2_sink_angle
+K-factor 0.40: PASS | wanted k_factor flat_large | found k_factor flat_large
+Inside radius 0.01 larger: PASS | wanted inside_radius flat_large | found inside_radius flat_large
+Correct values accepted again: PASS
+TEST 026A - PASS

@@ -35,7 +35,7 @@ Each passing part took 6 to 9 seconds to build, check and export. A separate Pyt
 
 - **Every input has a status:** confirmed, estimated or guessed. A spec with a guessed input is not built until an engineer confirms it.
 - **Results are measured.** Folded size, flat size, thickness, radius and K-factor are read from the CAD model, and so are the diameter, position and countersink of every hole. The tolerance is 0.0001 in, or 0.01 degrees.
-- **The checks were tested with wrong answers.** An earlier test gave the validators a wrong flange length, base width and K-factor. They rejected all three.
+- **The checks were tested with wrong answers.** `TEST_026A` builds B-001 once, then changes one expected value at a time: leg length, width, K-factor, bend radius, and the position, diameter and countersink of holes. All 10 wrong values were caught, each by the right check ([log](results/TEST_026A_log.txt)). An earlier test did the same for the L bracket.
 - **The second check is independent.** [`verify_results.py`](tools/verify_results.py) recalculates the expected sizes from the spec, without using the macro's numbers.
 - **Any AI assistant works.** The spec is plain text, so there is no API key or subscription. See [the AI instructions](docs/AI_INSTRUCTIONS.md).
 
