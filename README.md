@@ -120,6 +120,10 @@ AI assistants (ChatGPT and Claude) wrote and reviewed much of the code under my 
 
 [`drawing-automation-v0.9/`](drawing-automation-v0.9) is the first prototype: plates, holes, drawing views and dimensions.
 
+## License
+
+[MIT](LICENSE). Use it, change it and share it, but keep the copyright notice.
+
 ## Author
 
 Yunus Emre Özden, Mechanical Design and Engineering Automation
