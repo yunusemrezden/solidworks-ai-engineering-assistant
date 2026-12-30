@@ -2,7 +2,7 @@
 
 **From a written request to a checked sheet metal part, flat pattern and drawing.**
 
-Describe a bracket or a tray in plain words. An AI assistant fills in a small form. An engineer approves it. A deterministic VBA macro then builds the part in SOLIDWORKS, reads the finished model back, compares it with the request, and makes the flat pattern DXF and the drawing.
+Describe a bracket, a tray or a welded assembly in plain words. An AI assistant fills in a small form. An engineer approves it. A deterministic VBA macro then builds the part in SOLIDWORKS, reads the finished model back, compares it with the request, and makes the flat pattern DXF and the drawing.
 
 The AI never touches the CAD model, and the engineer decides what is right.
 
@@ -14,6 +14,13 @@ request -> AI -> form (JSON) -> engineer approves -> VBA engine -> part, STEP, f
                                   report <- compare with the form <- read model and drawing back
 ```
 
+## What's new
+
+- **29 December 2026:** welded assemblies of flat and bent plates, gussets with cut corners, and the other hand of a part from one form.
+- **28 December 2026:** bent brackets, trays, automatic drawings, flat pattern DXF files and a press brake estimate.
+
+Every upload is listed in [the changelog](CHANGELOG.md).
+
 ## Example
 
 > Hat bracket with four 90 degree bends, 3/16 thick, 3/16 inside radius, 4 wide. Feet 2.5, walls 2.5, top 5. One 1/4 slot, 1 inch long, across each foot. In the top, two 1/4 flat head screws and one 5/16 clearance hole in the middle. A36 steel.
@@ -22,7 +29,7 @@ That request became [this form](specs/B-007.json), [this drawing](results/B-007.
 
 ## Results
 
-All twenty-one example specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+The twenty-one bracket and tray specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -58,9 +65,37 @@ Reports, STEP files, DXF files and drawings are in [`results/`](results).
 
 ![B-011: flat pattern turned so that most bends go up, with magenta etch marks](images/B-011-drawing.png)
 
+## Welded assemblies
+
+> Stiffened angle, A36 steel, 1 needed. One 1/4 formed angle 24 long, 6 deep and 10 high, 1/4 inside radius. Three 1/4 gussets 6 x 8 in the corner, welded to both legs, with a 0.5 cut for the bend radius and a 3 cut at the free corner.
+
+That request became [this form](specs/W-009.json) and this drawing (cropped, both sheets):
+
+![W-009: exploded view, parts list, flat patterns and information boxes](images/W-009-drawing.png)
+
+- **Every piece is a real body** with its own flat pattern, information box and laser file. Names, quantities and descriptions are linked to the cut list, nobody types them.
+- **The laser marks the assembly.** Weld lines, part names, bend marks and matching letters at the joints are etched on the face that the other parts touch. The form asks for each of them, the program does not decide.
+- **Parts must fit.** Parts that run into each other are rejected, also a gusset that hits a bend radius. A part that touches nothing is rejected too.
+- **Left and right are two forms.** [`mirror.py`](tools/mirror.py) makes the other hand, so each hand has its own part file and drawing.
+- **A second program checks it.** [`verify_weldment.py`](tools/verify_weldment.py) plans the assembly again from the form and compares it with the model, the drawing and the laser files.
+
+| Spec | Request | Outcome |
+|---|---|---|
+| W-001 | Box section, 7 plates, 2 needed | **PASS** |
+| W-002 | Wall shelf, 304 stainless | **PASS** |
+| W-003 | A height that was measured from a picture | **BLOCKED** until confirmed |
+| W-004 | A web that starts inside the base | **REJECTED** |
+| W-005 | Shelf rail, two formed rails, ribs and shelf | **PASS** |
+| W-006 | Post, formed channel with a left and a right ear | **PASS** |
+| W-007 | Left corner bracket | **PASS** |
+| W-008 | The same bracket, right hand, made by `mirror.py` | **PASS** |
+| W-009 | Formed angle with three gussets | **PASS** |
+
+All thirty specs were run on 29 December 2026: 20 built, 2 blocked, 8 rejected, 0 mismatches in the second check. The files of this run are not in `results/` yet.
+
 ## How it earns trust
 
-- **Every input has a status:** confirmed, estimated or guessed. Nothing is built on a guess until an engineer approves it.
+- **Every input has a status:** confirmed, estimated, scaled or guessed. Nothing is built on a guess, or on a size measured from a picture, until an engineer approves it.
 - **The AI is checked too.** If it calls a value confirmed, the script looks for that number in the request. If it is not there, the value becomes a guess.
 - **The model is measured.** Size, flat size, every leg length and bend angle, thickness, radius, K-factor, and the size and position of every hole are read from the CAD model. The tolerance is 0.0001 in, or 0.01 degrees.
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
@@ -112,6 +147,7 @@ python -m unittest discover tests
 - Screws #10, 1/4 and 5/16 (ASME B18.2.8 clearance, ASME B18.3 flat heads). Edge distance and countersink depth rules are examples.
 - Drawings and DXF files are made for `bent_bracket` and `tray` specs, not for the older `l_bracket` type.
 - Trays: 90 degree flanges on 2 to 4 sides, holes in the base only. Flanges have no holes, and there are no hems.
+- Welded assemblies: rectangular plates and 90 degree bends, no tubes or profiles, and no weld symbols. Their wrong value tests run in Python only, not in SOLIDWORKS yet.
 - Tolerances and material appear on the drawing only if the request gives them. The program never invents them.
 - Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.

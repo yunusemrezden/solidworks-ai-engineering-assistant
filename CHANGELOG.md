@@ -1,0 +1,37 @@
+# Changelog
+
+One entry for each upload, newest first.
+
+## 29 December 2026, second upload
+
+- README: "What's new", welded assemblies with an example drawing, this changelog
+
+## 29 December 2026
+
+- **Welded assemblies** of flat plates and plates with 90 degree bends: separate bodies, cut list, parts list, balloons, exploded view, linked information boxes, one laser file for each piece
+- Etched weld lines, part names, bend marks and matching letters at the joints, each one a question in the form
+- Bent pieces with their own flat pattern, bend lines and a folded view
+- Gussets with cut corners that fit around a bend radius
+- `mirror.py`: the form of the other hand
+- New status `scaled` for a size that was measured from a picture. It blocks the build
+- `verify_weldment.py`, `hole_chain.py`, `bend_table.py`, `revision.py`, `formed_bend.py`
+- `LESSONS_FROM_REAL_WORK.md` and `PROJECT_STATUS.md`
+- 9 new specs, 30 in total. 65 Python tests
+
+## 28 December 2026
+
+- 22:11 Trays with obround corner relief and weld gap, tolerances, title block
+- 21:46 MIT license
+- 21:44 Springback range, information box on the drawing, test bend calibration, sources
+- 21:33 Material, weight, cut length and press brake estimate. Countersink circles removed from the laser file
+- 21:12 Etched marks for bends that go up, bend lines removed from the cut layer, check for mirrored holes
+- 20:40 Bends from 5 to 135 degrees, measured legs and angles, parts that cross themselves are rejected
+- 20:14 Slots, flat pattern DXF, automatic drawing, one-command workflow
+- 19:47 Wrong value test for bent brackets: ten wrong values, all caught
+- 18:57 Native example files removed, STEP, PDF and DXF kept
+- 18:29 Bent brackets with screw holes and countersinks
+- 12:26 L brackets from a form, with measured checks
+
+## 21 December 2026
+
+- First version, v0.9: plate, holes, drawing views and dimensions. Now in `drawing-automation-v0.9/`

@@ -2,6 +2,7 @@
 
 Read this first in every new chat. Update it at the end of every work session, and show the owner what changed.
 No customer, job, part number, drawing or file path of a real job belongs in this file.
+Every upload to GitHub also gets an entry in `CHANGELOG.md`. PDF files made by SOLIDWORKS store the user name of the computer as author: empty it before an upload.
 
 **Last update:** 29 December 2026
 
@@ -32,7 +33,6 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 ## Not on GitHub yet
 
 - Drawings, reports and laser files of the specs W-001 to W-009. `results/` still holds the run of 28 December with 21 specs
-- `README.md` does not mention welded assemblies yet
 
 ## State of the candidates, 29 December 2026
 
