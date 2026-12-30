@@ -1,0 +1,8 @@
+Correct values: PASS | wanted  | found 
+Wrong total quantity: PASS | wanted TOTAL is '9*9 =81' | found item 1: TOTAL is '9*9 =81' and not '2*2 =4'
+Profile deleted: PASS | wanted PROFILE is '' | found item 1: PROFILE is '' and not '1/4" PLATE'
+Wrong material: PASS | wanted MATERIAL NAME is '304' | found  MATERIAL NAME is '304' and not 'A36'
+A plate built as a plain solid: PASS | wanted plate 6 has no flat pattern | found plate 6 has no flat pattern
+Flat pattern 0.02 longer than the cut list says: PASS | wanted and not 20.0200 | found item 1: flat size is 20.0000 x 10.0600 and not 20.0200 x 10.0631
+Wrong part name: PASS | wanted NAME is 'W-005-99' | found item 1: NAME is 'W-005-99' and not 'W-005-1'
+TEST 028 - PASS

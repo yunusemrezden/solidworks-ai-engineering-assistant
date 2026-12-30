@@ -71,7 +71,7 @@ def read_run(path):
             run["bom"].append(tuple(data))
         elif kind == "VIEW":
             view = {"sheet": data[0], "name": data[1], "look": data[2], "pos": (float(data[3]), float(data[4])),
-                    "scale": float(data[5]), "bodies": 1, "lines": [], "notes": [], "dims": [], "origin": (0, 0)}
+                    "scale": float(data[5]), "bodies": 0, "lines": [], "notes": [], "dims": [], "origin": (0, 0)}
             run["views"].append(view)
         elif kind == "LINE":
             view["lines"].append((data[0], *map(float, data[1:5])))
@@ -185,16 +185,15 @@ def check(spec, folder):
     for box in want["boxes"]:
         p = plates[box["plate"] - 1]
         view = next((v for v in pieces if v["name"] == f"PIECE {box['name']}"), None)
-        # The box of a bent piece hangs on its folded view
-        holder = next((v for v in sheets if v["name"] == f"FOLDED {box['name']}"), None) if p.bent else view
+        # The box hangs on the side view of the finished piece
+        side = [v for v in sheets if v["name"] == f"{'FOLDED' if p.bent else 'EDGE'} {box['name']}"]
+        holder = side[0] if side else None
         notes = [n[3] for n in holder["notes"] if box["text"][0] in n[3].split("/")] if holder else []
         if view is None or len(notes) != 1:
             errors.append(f"{box['name']}: no view or no information box")
             continue
         errors += [f"{box['name']}: {e}" for e in check_piece(p, box, view, notes[0], want["etch_name"])]
-        if p.bent:
-            side = [v for v in sheets if v["name"] == f"FOLDED {box['name']}"]
-            errors += [f"{box['name']}: {e}" for e in check_side_view(p, side)]
+        errors += [f"{box['name']}: {e}" for e in check_side_view(p, side)]
         errors += [f"{box['name']} laser file: {e}" for e in
                    check_dxf(p, Path(folder) / f"{spec['part_id']}_{box['name']}.dxf", want["etch_name"])]
     return errors
@@ -222,18 +221,21 @@ def folded_box(p):
 
 
 def check_side_view(p, views):
-    """The folded piece seen along its length, with its two outside sizes."""
+    """The finished piece seen along its length, with its two outside sizes.
+
+    For a flat plate these are the thickness and the shorter side."""
     if len(views) != 1:
-        return [f"{len(views)} folded views, wanted 1"]
+        return [f"{len(views)} side views, wanted 1"]
     errors, view = [], views[0]
-    if view["look"] != SEEN[p.run, 1][0]:
-        errors.append(f"folded view from {view['look']}, wanted {SEEN[p.run, 1][0]}")
+    lo, hi = folded_box(p) if p.bent else (p.lo, p.hi)
+    run = p.run if p.bent else p.v if hi[p.v] - lo[p.v] > hi[p.u] - lo[p.u] + TOL else p.u
+    if view["look"] != SEEN[run, 1][0]:
+        errors.append(f"side view from {view['look']}, wanted {SEEN[run, 1][0]}")
     if any(d[1] == "True" for d in view["dims"]):
-        errors.append("a dimension of the folded view lost its edge")
-    lo, hi = folded_box(p)
-    want = sorted(hi[k] - lo[k] for k in range(3) if k != p.run)
+        errors.append("a dimension of the side view lost its edge")
+    want = sorted(hi[k] - lo[k] for k in range(3) if k != run)
     if not near(sorted(d[0] for d in view["dims"]), want):
-        errors.append(f"folded sizes {view['dims']}, wanted {want}")
+        errors.append(f"side view sizes {view['dims']}, wanted {want}")
     return errors
 
 

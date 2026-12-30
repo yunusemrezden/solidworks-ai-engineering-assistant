@@ -42,6 +42,8 @@ After every addition or change, show the owner what was added, where and why. No
 | Descriptions in the parts list change by themselves in a file with a left and a right hand | Both hands share the cut list of one file | One hand shows the wrong description | One part file for each hand, then link the drawing of that hand to it |
 | An etched line lies on the cut line of a tab | The line follows the bend or the neighbour and ignores the outline | A mark on the edge, or a second cut | Compare every etched line with the outline of the flat pattern and shorten it |
 | A balloon points to the wrong part | It was attached to a point where two parts meet, or to an edge behind another part | Two balloons show the same item, another item has none | Attach the balloon to a face or edge that nothing covers. Count the balloons against the parts list |
+| The shop has no flat pattern of a flat plate | The plate was modelled as a plain solid, or shown in a normal view | A second way of working for the same material | Every part cut from sheet or plate is a sheet metal body and is shown in its flat pattern |
+| A gusset leaves a gap at the wall | A square corner would hit the bend radius, so the gusset was moved away | One side can not be welded | Move it to the wall and cut the corner |
 | All checks passed but the sheet was not usable | A visible sketch line crossed the views, and a table lost its header | The drawing looks wrong to the reader | A person looks at every sheet |
 
 ## SOLIDWORKS API (2026, late bound VBA)
@@ -60,8 +62,18 @@ After every addition or change, show the owner what was added, where and why. No
 | Only one flat pattern opens in a part with several bent bodies | SOLIDWORKS unfolds one body at a time | The other pieces have no flat pattern | One configuration for each bent body. Suppress the other pieces there, then unsuppress the flat pattern again |
 | The information box shows the name of another part | The cut list has other groups in a flat pattern configuration | A wrong name on the shop drawing | Hang the box on the folded view, in the main configuration |
 | The parts list says "Sheet" | SOLIDWORKS writes its own text into Description for sheet metal | The shop does not know the part | Put the text into a property with another name and show that one |
+| `Description` of a sheet metal cut list item is not written | SOLIDWORKS keeps it for itself. `Add3` returns 1 and raises no error | The macro thinks that the text is there | Check the answer of every `Add3`, read the value back, and use a property with another name |
+| All plates get the thickness of another plate | Every new sheet metal body changes the default thickness of the part, and bodies without a value of their own follow it | Wrong thickness after the next rebuild, although the build looked right | Override the default for every piece that differs from the last one (`AccessSelections`, `SetOverrideDefaultParameter True`, `ModifyDefinition`), then measure all bodies again |
+| The first plate disappears when it is unfolded | It had an override although it was equal to the default | No flat pattern | Override only the pieces that differ |
+| A view of a flat configuration shows other pieces too | `View.Bodies` does not work there | Two or three pieces in one view | Suppress the other pieces in that configuration |
+| The run waits at a `PDF Export` window | No sheets were chosen in the code | The run stops until somebody clicks | `GetExportFileData(1)`, `SetSheets 1, Empty`, and pass it to `SaveAs` |
+| SOLIDWORKS does not answer after a test and files stay open | Not proven. It did not happen again after the macro released its references to the closed files and was started from a routine, not from the Immediate window | The program has to be closed in the Task Manager | Set all module variables to `Nothing` at the end of a run |
 | A Sub stops without an error | `On Error Resume Next` in the caller hides it and skips the rest | Missing results look like a success | Write a log line at the end of every Sub |
 | The log is empty after a crash | The file was still open | The failing step is unknown | Open, write and close the log for every line |
+
+## From a public guide, not needed yet
+
+Source: Tim Brenner, "Build your first SOLIDWORKS add-in with Claude" (public gist, December 2026). Two of its points are in the macro now: read every property back, and check the flat size in the cut list. One is open: exporting the flat pattern of one body with the SOLIDWORKS command can hide the other bodies. Our welded assemblies do not use that command.
 
 ## Not in the program yet
 

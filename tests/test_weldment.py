@@ -176,7 +176,7 @@ class Bent(unittest.TestCase):
                 (changed(RAIL, plate_1={"legs": "-z 4, -z 6"}), "not at 90"),
                 (changed(RAIL, plate_1={"legs": "-z 4, +y 0.2"}), "shorter than its bends"),
                 (changed(RAIL, plate_1={"run": "+w"}), "not a direction"),
-                (changed(RAIL, plate_3={"z": 0, "dz": 3.5}), "plate 1 and plate 3 run into"),
+                (changed(RAIL, plate_3={"clips": "0.1 -y -z"}), "plate 1 and plate 3 run into"),
                 (changed(RAIL, hole_1={"y": 0.4}), "touches a bend"),
                 (changed(RAIL, hole_1={"leg": 3}), "no leg 3"),
                 (changed(RAIL, hole_1={"plate": 6}), "leave out the leg"),

@@ -2,7 +2,7 @@ Attribute VB_Name = "modWeldment"
 Option Explicit
 
 ' ==========================================
-' WELDED ASSEMBLY OF FLAT AND BENT PLATES, V0.3
+' WELDED ASSEMBLY OF FLAT AND BENT PLATES, V0.5
 ' form -> multibody part -> measured bodies ->
 ' cut list, parts list, information boxes,
 ' etched weld lines, drawing and laser files
@@ -37,6 +37,7 @@ Private mDraw As Object
 Private mStep As String
 Private mOutcome As String
 Private mLog As Integer
+Private mFault As Long
 
 Private mPartId As String
 Private mMaterial As String
@@ -69,6 +70,7 @@ Private mAskBend As Boolean
 Private mCfg As String
 Private mK As Double
 Private mBent(1 To 60) As Boolean
+Private mFeat(1 To 60) As String
 Private mRun(1 To 60) As Long
 Private mT(1 To 60) As Double
 Private mR(1 To 60) As Double
@@ -144,6 +146,8 @@ Public Function RunWeldment( _
     mLegs = 0
     mBends = 0
     mAnyBent = False
+    mK = 0.44
+    mCfg = ""
     mOutcome = "REJECTED"
     For i = 1 To 60
         Set mBody(i) = Nothing
@@ -183,6 +187,10 @@ Public Function RunWeldment( _
     mStep = "exploded view"
     problem = Explode()
     If problem <> "" Then GoTo Finish
+    mStep = "read the cut list back"
+    If mFault > 0 Then InjectFault
+    problem = CheckItems()
+    If problem <> "" Then GoTo Finish
     mStep = "save part"
     problem = SaveAsNew(mPart, basePath & ".SLDPRT")
     If problem <> "" Then GoTo Finish
@@ -202,6 +210,13 @@ Public Function RunWeldment( _
 Finish:
     Print #mLog, "END," & ok & "," & Replace(problem, ",", ";")
     Close #mLog
+    mFault = 0
+    ' Nothing may point into a file that is closed next
+    For i = 1 To 60
+        Set mBody(i) = Nothing
+    Next i
+    Set mPart = Nothing
+    Set mDraw = Nothing
     RunWeldment = problem
     Exit Function
 
@@ -214,6 +229,12 @@ End Function
 Public Function WeldmentOutcome() As String
     WeldmentOutcome = mOutcome
 End Function
+
+' Only for TEST_028: the next run gets one wrong value
+' after the cut list is written, to see if it is caught
+Public Sub SetWeldmentFault(ByVal n As Long)
+    mFault = n
+End Sub
 
 ' ==========================================
 ' THE FORM
@@ -351,6 +372,13 @@ Private Function ReadForm(ByVal json As String) As String
         mLSoft(mLegs, 0) = 1E+30
         mLSoft(mLegs, 1) = 1E+30
         mT(i) = s(mAx(i))
+        ' Seen from the edge, along the longer side
+        mRun(i) = Dir1(mAx(i))
+        If s(Dir2(mAx(i))) > s(mRun(i)) + TOL Then mRun(i) = Dir2(mAx(i))
+        For k = 0 To 2
+            mFoLo(i, k) = mLo(i, k)
+            mFoHi(i, k) = mHi(i, k)
+        Next k
         For k = 0 To 2
             mLLo(mLegs, k) = mLo(i, k)
             mLHi(mLegs, k) = mHi(i, k)
@@ -384,10 +412,33 @@ Private Function ReadForm(ByVal json As String) As String
             mHFlat(i, k) = Val(text)
         Next k
     Next i
+    NameFeatures
     If open_ <> "" Then ReadForm = "Confirm these inputs first: " & Trim$(open_)
 End Function
 
 ' "+y" -> axis and sign
+' Feature names that say what the piece is: 1/4 RIB -> RIB 1
+Private Sub NameFeatures()
+    Dim i As Long
+    Dim k As Long
+    Dim n As Long
+    Dim word(1 To 60) As String
+
+    For i = 1 To mN
+        word(i) = UCase$(Trim$(mDesc(i)))
+        If word(i) Like "#*" And InStr(word(i), " ") > 0 Then word(i) = Trim$(Mid$(word(i), InStr(word(i), " ")))
+        word(i) = Replace(Replace(word(i), "/", "-"), "@", "-")
+        If word(i) = "" Then word(i) = "PLATE"
+    Next i
+    For i = 1 To mN
+        n = 0
+        For k = 1 To i
+            If word(k) = word(i) Then n = n + 1
+        Next k
+        mFeat(i) = word(i) & " " & n
+    Next i
+End Sub
+
 Private Function AxisOf(ByVal text As String, ByRef sign As Long) As Long
     text = LCase$(Trim$(text))
     sign = 1
@@ -832,19 +883,7 @@ End Function
 ' ==========================================
 Private Function BuildPlates() As String
     Dim i As Long
-    Dim h As Long
-    Dim u As Long
-    Dim v As Long
-    Dim k As Long
-    Dim sk As Object
     Dim ft As Object
-    Dim n As Long
-    Dim c(0 To 8, 0 To 1) As Double
-    Dim pu(0 To 8) As Double
-    Dim pv(0 To 8) As Double
-    Dim p(0 To 2) As Double
-    Dim q As Variant
-    Dim r As Variant
     Dim mat As String
 
     Set mPart = mApp.NewPart
@@ -859,50 +898,8 @@ Private Function BuildPlates() As String
             If BuildPlates <> "" Then Exit Function
             GoTo NextPlate
         End If
-        u = Dir1(mAx(i))
-        v = Dir2(mAx(i))
-        mPart.ClearSelection2 True
-        mPart.FeatureByName(Array("Right Plane", "Top Plane", "Front Plane")(mAx(i))).Select2 False, 0
-        mPart.SketchManager.InsertSketch True
-        Set sk = mPart.GetActiveSketch2
-        mPart.SetAddToDB True
-        n = PlateCorners(i, pu, pv)
-        For k = 0 To n - 1
-            p(mAx(i)) = 0#
-            p(u) = pu(k)
-            p(v) = pv(k)
-            q = InSketch(sk, p)
-            c(k, 0) = q(0)
-            c(k, 1) = q(1)
-        Next k
-        For k = 0 To n - 1
-            mPart.SketchManager.CreateLine c(k, 0), c(k, 1), 0#, _
-                c((k + 1) Mod n, 0), c((k + 1) Mod n, 1), 0#
-        Next k
-        For h = 1 To mHoles
-            If mHPlate(h) = i Then
-                p(mAx(i)) = 0#
-                p(u) = mHAt(h, u)
-                p(v) = mHAt(h, v)
-                r = InSketch(sk, p)
-                mPart.SketchManager.CreateCircleByRadius r(0), r(1), 0#, mHDia(h) / 2# * M
-            End If
-        Next h
-        mPart.SetAddToDB False
-        Set ft = Nothing
-        Set ft = mPart.FeatureManager.FeatureExtrusion3( _
-            True, False, False, 0, 0, _
-            (mHi(i, mAx(i)) - mLo(i, mAx(i))) * M, 0#, _
-            False, False, False, False, 0#, 0#, _
-            False, False, False, False, _
-            False, False, False, _
-            IIf(Abs(mLo(i, mAx(i))) < TOL, 0, 3), _
-            Abs(mLo(i, mAx(i))) * M, mLo(i, mAx(i)) < 0#)
-        If ft Is Nothing Then
-            BuildPlates = "plate " & i & " was not built"
-            Exit Function
-        End If
-        ft.Name = "PLATE " & i
+        BuildPlates = BuildFlat(i)
+        If BuildPlates <> "" Then Exit Function
 NextPlate:
     Next i
 
@@ -924,6 +921,196 @@ NextPlate:
     End Select
     mPart.SetMaterialPropertyName2 "", "solidworks materials", mat
     mPart.ForceRebuild3 False
+End Function
+
+' A sketch plane at a place along one axis. Pieces that start at
+' the same place share it, so the tree stays short
+Private Function PlaneAt(ByVal ax As Long, ByVal place As Double, ByVal make As Boolean) As String
+    Dim nm As String
+    Dim ft As Object
+
+    If Abs(place) < TOL Then
+        PlaneAt = Array("Right Plane", "Top Plane", "Front Plane")(ax)
+        Exit Function
+    End If
+    nm = "AT " & Mid$("XYZ", ax + 1, 1) & " " & N4(place)
+    If Not mPart.FeatureByName(nm) Is Nothing Then
+        PlaneAt = nm
+        Exit Function
+    End If
+    If Not make Then Exit Function
+    mPart.ClearSelection2 True
+    mPart.FeatureByName(Array("Right Plane", "Top Plane", "Front Plane")(ax)).Select2 False, 0
+    Set ft = mPart.FeatureManager.InsertRefPlane(8 + IIf(place < 0#, 256, 0), Abs(place) * M, 0, 0, 0, 0)
+    If ft Is Nothing Then Exit Function
+    ft.Name = nm
+    mPart.ClearSelection2 True
+    mPart.FeatureByName(nm).Select2 False, 0
+    mPart.BlankRefGeom
+    mPart.ClearSelection2 True
+    PlaneAt = nm
+End Function
+
+' A flat plate is a base flange too, so that it has a
+' flat pattern and a thickness from the sheet metal settings.
+' The outline and its holes are one sketch
+Private Function BuildFlat(ByVal i As Long) As String
+    Dim h As Long
+    Dim u As Long
+    Dim v As Long
+    Dim k As Long
+    Dim n As Long
+    Dim t As Long
+    Dim plane As String
+    Dim place As Double
+    Dim sk As Object
+    Dim skName As String
+    Dim ft As Object
+    Dim cba As Object
+    Dim done As Boolean
+    Dim c(0 To 8, 0 To 1) As Double
+    Dim pu(0 To 8) As Double
+    Dim pv(0 To 8) As Double
+    Dim p(0 To 2) As Double
+    Dim q As Variant
+
+    u = Dir1(mAx(i))
+    v = Dir2(mAx(i))
+    place = mLo(i, mAx(i))
+    plane = PlaneAt(mAx(i), place, False)
+    If plane = "" Then
+        place = mHi(i, mAx(i))
+        plane = PlaneAt(mAx(i), place, False)
+    End If
+    If plane = "" Then
+        place = mLo(i, mAx(i))
+        plane = PlaneAt(mAx(i), place, True)
+    End If
+    If plane = "" Then
+        BuildFlat = "no sketch plane for plate " & i
+        Exit Function
+    End If
+    mPart.ClearSelection2 True
+    mPart.FeatureByName(plane).Select2 False, 0
+    mPart.SketchManager.InsertSketch True
+    Set sk = mPart.GetActiveSketch2
+    mPart.SetAddToDB True
+    n = PlateCorners(i, pu, pv)
+    p(mAx(i)) = place
+    For k = 0 To n - 1
+        p(u) = pu(k)
+        p(v) = pv(k)
+        q = InSketch(sk, p)
+        c(k, 0) = q(0)
+        c(k, 1) = q(1)
+    Next k
+    For k = 0 To n - 1
+        mPart.SketchManager.CreateLine c(k, 0), c(k, 1), 0#, _
+            c((k + 1) Mod n, 0), c((k + 1) Mod n, 1), 0#
+    Next k
+    For h = 1 To mHoles
+        If mHPlate(h) = i Then
+            p(u) = mHAt(h, u)
+            p(v) = mHAt(h, v)
+            q = InSketch(sk, p)
+            mPart.SketchManager.CreateCircleByRadius q(0), q(1), 0#, mHDia(h) / 2# * M
+        End If
+    Next h
+    mPart.SetAddToDB False
+
+    If mFault = 4 And i = mN Then
+        ' Only for TEST_028: a plain solid instead of sheet metal
+        Set ft = mPart.FeatureManager.FeatureExtrusion3(True, False, place <> mLo(i, mAx(i)), 0, 0, _
+            mT(i) * M, 0#, False, False, False, False, 0#, 0#, False, False, False, False, _
+            False, False, False, 0, 0#, False)
+        ft.Name = mFeat(i)
+        Exit Function
+    End If
+
+    mPart.SketchManager.InsertSketch True
+    skName = LastSketch(mPart).Name
+    For t = 0 To 3
+        mPart.ClearSelection2 True
+        mPart.FeatureByName(skName).Select2 False, 0
+        Set cba = mPart.FeatureManager.CreateCustomBendAllowance()
+        cba.KFactor = mK
+        Set ft = Nothing
+        Set ft = mPart.FeatureManager.InsertSheetMetalBaseFlange2( _
+            mT(i) * M, (t Mod 2 = 1), mT(i) * M, 0#, 0#, (t >= 2), 0, 0, 1, cba, _
+            True, 2, 0.0001, 0.0001, 0.5, True, False, True, True)
+        If Not ft Is Nothing Then
+            done = HasFlatBody(i)
+            If done Then Exit For
+            mPart.ClearSelection2 True
+            ft.Select2 False, 0
+            mPart.Extension.DeleteSelection2 0
+        End If
+    Next t
+    If Not done Then
+        BuildFlat = "plate " & i & " was not built as sheet metal"
+        Exit Function
+    End If
+    ft.Name = mFeat(i)
+    BuildFlat = OwnThickness(i)
+End Function
+
+' Every new sheet metal body changes the default thickness of
+' the whole part, and bodies without a value of their own
+' follow it at the next rebuild. At the end the default is that
+' of the last piece, so every piece that differs from the last
+' one gets its own value. The others stay on the default: a
+' first plate with its own value lost its flat pattern
+Private Function OwnThickness(ByVal i As Long) As String
+    Dim ft As Object
+    Dim last As Object
+    Dim sd As Object
+
+    If Abs(mT(i) - mT(mN)) < TOL And Abs(RadiusOf(i) - RadiusOf(mN)) < TOL Then Exit Function
+    Set ft = mPart.FirstFeature
+    Do While Not ft Is Nothing
+        If ft.GetTypeName2 = "SheetMetal" Then Set last = ft
+        Set ft = ft.GetNextFeature
+    Loop
+    If last Is Nothing Then
+        OwnThickness = "plate " & i & " has no sheet metal feature"
+        Exit Function
+    End If
+    Set sd = last.GetDefinition
+    If Not sd.AccessSelections(mPart, Nothing) Then
+        OwnThickness = "the sheet metal settings of plate " & i & " did not open"
+        Exit Function
+    End If
+    sd.SetOverrideDefaultParameter True
+    sd.Thickness = mT(i) * M
+    sd.BendRadius = RadiusOf(i) * M
+    If Not last.ModifyDefinition(sd, mPart, Nothing) Then
+        sd.ReleaseSelectionAccess
+        OwnThickness = "plate " & i & " did not take its own thickness"
+    End If
+End Function
+
+Private Function RadiusOf(ByVal i As Long) As Double
+    RadiusOf = IIf(mBent(i), mR(i), mT(i))
+End Function
+
+Private Function HasFlatBody(ByVal i As Long) As Boolean
+    Dim vb As Variant
+    Dim b As Variant
+    Dim lo(0 To 2) As Double
+    Dim hi(0 To 2) As Double
+    Dim k As Long
+    Dim ok As Boolean
+
+    vb = mPart.GetBodies2(0, False)
+    If Not IsArray(vb) Then Exit Function
+    For Each b In vb
+        BodyBox b, lo, hi
+        ok = b.IsSheetMetal
+        For k = 0 To 2
+            If Abs(lo(k) - mLo(i, k)) > 0.001 Or Abs(hi(k) - mHi(i, k)) > 0.001 Then ok = False
+        Next k
+        If ok Then HasFlatBody = True
+    Next b
 End Function
 
 ' A real sheet metal body with its own flat pattern. The
@@ -951,21 +1138,13 @@ Private Function BuildBent(ByVal i As Long) As String
 
     n = mLast(i) - mFirst(i) + 1
     start = mCorner(i, 0, mRun(i))
-    mPart.ClearSelection2 True
-    mPart.FeatureByName(Array("Right Plane", "Top Plane", "Front Plane")(mRun(i))).Select2 False, 0
-    If Abs(start) > TOL Then
-        Set ft = mPart.FeatureManager.InsertRefPlane(8 + IIf(start < 0#, 256, 0), Abs(start) * M, 0, 0, 0, 0)
-        If ft Is Nothing Then
-            BuildBent = "no start plane for plate " & i
-            Exit Function
-        End If
-        ft.Name = "START " & i
-        mPart.ClearSelection2 True
-        mPart.FeatureByName("START " & i).Select2 False, 0
-        mPart.BlankRefGeom
-        mPart.ClearSelection2 True
-        mPart.FeatureByName("START " & i).Select2 False, 0
+    skName = PlaneAt(mRun(i), start, True)
+    If skName = "" Then
+        BuildBent = "no start plane for plate " & i
+        Exit Function
     End If
+    mPart.ClearSelection2 True
+    mPart.FeatureByName(skName).Select2 False, 0
     mPart.SketchManager.InsertSketch True
     Set sk = mPart.GetActiveSketch2
     mPart.SetAddToDB True
@@ -1006,7 +1185,9 @@ Private Function BuildBent(ByVal i As Long) As String
         BuildBent = "plate " & i & " could not be bent as written"
         Exit Function
     End If
-    ft.Name = "PLATE " & i
+    ft.Name = mFeat(i)
+    BuildBent = OwnThickness(i)
+    If BuildBent <> "" Then Exit Function
 
     For h = 1 To mHoles
         If mHPlate(h) = i Then
@@ -1140,7 +1321,7 @@ Private Function BendsFit(ByVal b As Object, ByVal i As Long, ByVal note As Bool
 End Function
 
 ' ==========================================
-' FLAT PATTERNS, one configuration for each bent body
+' FLAT PATTERNS, one configuration for each body
 ' ==========================================
 Private Function Unfold() As String
     Dim flats(1 To 120) As String
@@ -1160,7 +1341,6 @@ Private Function Unfold() As String
     Dim wh(0 To 2) As Double
     Dim ok As Boolean
 
-    If Not mAnyBent Then Exit Function
     n = 0
     mCfg = mPart.ConfigurationManager.ActiveConfiguration.Name
     Set ft = mPart.FirstFeature
@@ -1213,6 +1393,18 @@ Private Function Unfold() As String
                             Print #mLog, "FIXED," & i & "," & g - mFirst(i) + 1
                         End If
                     Next g
+                ElseIf Not mBent(i) And mFlatName(i) = "" And Not found And Not KnownName(b.Name) Then
+                    ' The unfolded body has a new name. A flat plate
+                    ' has the same size before and after
+                    ok = True
+                    For k = 0 To 2
+                        If Abs(lo(k) - mLo(i, k)) > 0.001 Or Abs(hi(k) - mHi(i, k)) > 0.001 Then ok = False
+                    Next k
+                    If ok Then
+                        found = True
+                        mFlatName(i) = b.Name
+                        mFlatCfg(i) = FLAT_CFG & " " & j
+                    End If
                 End If
             Next i
         Next b
@@ -1230,7 +1422,7 @@ Private Function Unfold() As String
         For i = 1 To mN
             If mFlatCfg(i) = FLAT_CFG & " " & j Then
                 For k = 1 To mN
-                    If k <> i Then ok = mPart.FeatureByName("PLATE " & k).SetSuppression2(0, 1, Nothing)
+                    If k <> i Then ok = mPart.FeatureByName(mFeat(k)).SetSuppression2(0, 1, Nothing)
                 Next k
                 ' That folds it again, so it is unfolded once more
                 ok = mPart.FeatureByName(flats(j)).SetSuppression2(1, 1, Nothing)
@@ -1246,7 +1438,7 @@ Private Function Unfold() As String
         Next i
     Next j
     For i = 1 To mN
-        If mBent(i) And mFlatName(i) = "" Then
+        If mFlatName(i) = "" Then
             Unfold = "plate " & i & " has no flat pattern"
             Exit Function
         End If
@@ -1267,6 +1459,14 @@ Private Function Unfold() As String
         End If
     Next h
     ShowState 0
+End Function
+
+Private Function KnownName(ByVal nm As String) As Boolean
+    Dim i As Long
+
+    For i = 1 To mN
+        If mBodyName(i) = nm Then KnownName = True
+    Next i
 End Function
 
 ' Bend lines and bounding box would show in every view
@@ -1335,9 +1535,9 @@ End Sub
 ' The welded assembly (0) or the configuration in which
 ' piece i is flat, with fresh body pointers
 Private Sub ShowState(ByVal i As Long)
-    If Not mAnyBent Then Exit Sub
+    If mCfg = "" Then Exit Sub
     If i > 0 Then
-        If Not mBent(i) Then i = 0
+        If mFlatCfg(i) = "" Then i = 0
     End If
     If i = 0 Then
         mPart.ShowConfiguration2 mCfg
@@ -2001,14 +2201,17 @@ Private Function NameItems() As String
             Next i
             t = mT(first)
             Set cp = group(first).CustomPropertyManager
-            cp.Add3 "NAME", 30, mPartId & "-" & next_, 2
-            cp.Add3 "Description", 30, mDesc(first), 2
-            ' SOLIDWORKS writes "Sheet" into the line above for
-            ' sheet metal, so the parts list reads this one
-            cp.Add3 "PIECE", 30, mDesc(first), 2
-            cp.Add3 "PROFILE", 30, Fraction(t) & """ PLATE", 2
-            cp.Add3 "TOTAL", 30, n & "*" & mQty & " =" & n * mQty, 2
-            cp.Add3 "METHOD", 30, IIf(mMethod(first) = "", "-", mMethod(first)), 2
+            NameItems = NameItems & WriteProp(cp, "NAME", mPartId & "-" & next_)
+            ' SOLIDWORKS keeps Description of sheet metal for itself
+            ' and refuses to write it (code 1), so PIECE is used
+            NameItems = NameItems & WriteProp(cp, "PIECE", mDesc(first))
+            NameItems = NameItems & WriteProp(cp, "PROFILE", Fraction(t) & """ PLATE")
+            NameItems = NameItems & WriteProp(cp, "TOTAL", n & "*" & mQty & " =" & n * mQty)
+            NameItems = NameItems & WriteProp(cp, "METHOD", IIf(mMethod(first) = "", "-", mMethod(first)))
+            If NameItems <> "" Then
+                NameItems = "item " & next_ & ":" & NameItems
+                Exit Function
+            End If
         End If
     Next first
     For i = 1 To mN
@@ -2022,10 +2225,152 @@ Private Function NameItems() As String
             N4(mVol(i))
     Next i
     Set cp = mPart.Extension.CustomPropertyManager("")
-    cp.Add3 "MATERIAL NAME", 30, mMaterial, 2
-    cp.Add3 "ASSEMBLY", 30, mPartId, 2
-    cp.Add3 "ASSEMBLY QTY", 30, CStr(mQty), 2
+    NameItems = NameItems & WriteProp(cp, "MATERIAL NAME", mMaterial)
+    NameItems = NameItems & WriteProp(cp, "ASSEMBLY", mPartId)
+    NameItems = NameItems & WriteProp(cp, "ASSEMBLY QTY", CStr(mQty))
 End Function
+
+' SOLIDWORKS answers with a number when it refuses a property.
+' Without this the drawing would show an old or empty text
+Private Function WriteProp(ByVal cp As Object, ByVal nm As String, ByVal text As String) As String
+    Dim code As Long
+
+    code = cp.Add3(nm, 30, text, 2)
+    If code <> 0 Then WriteProp = " " & nm & " was not written, code " & code
+End Function
+
+' The value as the drawing shows it, "" if there is none
+Private Function ReadProp(ByVal cp As Object, ByVal nm As String) As String
+    Dim raw As String
+    Dim shown As String
+    Dim solved As Boolean
+
+    If cp.Get5(nm, False, raw, shown, solved) = 1 Then Exit Function
+    ReadProp = shown
+End Function
+
+Private Function Differs(ByVal cp As Object, ByVal nm As String, ByVal text As String) As String
+    Dim found As String
+
+    found = ReadProp(cp, nm)
+    If found <> text Then Differs = " " & nm & " is '" & found & "' and not '" & text & "'"
+End Function
+
+' The cut list item of plate i, found again each time
+Private Function ItemOf(ByVal i As Long) As Object
+    Dim ft As Object
+    Dim sb As Object
+    Dim b As Variant
+
+    Set ft = mPart.FirstFeature
+    Do While Not ft Is Nothing
+        If ft.GetTypeName2 = "SolidBodyFolder" Then
+            Set sb = ft.GetFirstSubFeature
+            Do While Not sb Is Nothing
+                If sb.GetTypeName2 = "CutListFolder" Then
+                    If sb.GetSpecificFeature2.GetBodyCount > 0 Then
+                        For Each b In sb.GetSpecificFeature2.GetBodies
+                            If b.Name = mBodyName(i) Then Set ItemOf = sb
+                        Next b
+                    End If
+                End If
+                Set sb = sb.GetNextSubFeature
+            Loop
+        End If
+        Set ft = ft.GetNextFeature
+    Loop
+End Function
+
+' After the last rebuild and before anything is saved: read
+' every property back, and compare the flat size that
+' SOLIDWORKS writes into the cut list with the measured one.
+' That size is zero when a flat pattern failed
+Private Function CheckItems() As String
+    Dim cp As Object
+    Dim it As Object
+    Dim i As Long
+    Dim d As Double
+    Dim bad As String
+
+    mPart.ForceRebuild3 False
+    For i = 1 To mN
+        Set it = ItemOf(i)
+        If it Is Nothing Then
+            CheckItems = "plate " & i & " is in no cut list item"
+            Exit Function
+        End If
+        Set cp = it.CustomPropertyManager
+        d = mCount(i)
+        bad = Differs(cp, "NAME", mName(i)) & _
+            Differs(cp, "PIECE", mDesc(i)) & _
+            Differs(cp, "PROFILE", Fraction(mT(i)) & """ PLATE") & _
+            Differs(cp, "TOTAL", d & "*" & mQty & " =" & d * mQty) & _
+            Differs(cp, "METHOD", IIf(mMethod(i) = "", "-", mMethod(i)))
+        bad = bad & FlatSize(cp, i)
+        If bad <> "" Then
+            CheckItems = "item " & mItem(i) & ":" & bad
+            Exit Function
+        End If
+    Next i
+    Set cp = mPart.Extension.CustomPropertyManager("")
+    CheckItems = Differs(cp, "MATERIAL NAME", mMaterial) & _
+        Differs(cp, "ASSEMBLY", mPartId) & Differs(cp, "ASSEMBLY QTY", CStr(mQty))
+    If CheckItems = "" Then Print #mLog, "READBACK," & mN
+End Function
+
+Private Function FlatSize(ByVal cp As Object, ByVal i As Long) As String
+    Dim a As Double
+    Dim b As Double
+    Dim x As Double
+    Dim y As Double
+    Dim d As Double
+
+    a = Val(Replace(ReadProp(cp, "Bounding Box Length"), ",", "."))
+    b = Val(Replace(ReadProp(cp, "Bounding Box Width"), ",", "."))
+    x = mHi(i, Dir1(mAx(i))) - mLo(i, Dir1(mAx(i)))
+    y = mHi(i, Dir2(mAx(i))) - mLo(i, Dir2(mAx(i)))
+    If a < b Then
+        d = a
+        a = b
+        b = d
+    End If
+    If x < y Then
+        d = x
+        x = y
+        y = d
+    End If
+    Print #mLog, "FLATSIZE," & i & "," & N4(a) & "," & N4(b) & "," & N4(x) & "," & N4(y)
+    If a <= 0# Or b <= 0# Then
+        FlatSize = " flat size is zero, the flat pattern failed"
+    ElseIf HasClips(i) Then
+        ' With cut corners the smallest box can be turned
+        If a * b > x * y + 0.2 Then FlatSize = " flat size " & N4(a) & " x " & N4(b) & " is too large"
+    ElseIf Abs(a - x) > 0.01 Or Abs(b - y) > 0.01 Then
+        FlatSize = " flat size is " & N4(a) & " x " & N4(b) & " and not " & N4(x) & " x " & N4(y)
+    End If
+End Function
+
+Private Sub InjectFault()
+    Dim cp As Object
+    Dim i As Long
+
+    For i = 1 To mN
+        If mBent(i) Then Exit For
+    Next i
+    Set cp = ItemOf(i).CustomPropertyManager
+    Select Case mFault
+        Case 1
+            cp.Add3 "TOTAL", 30, "9*9 =81", 2
+        Case 2
+            cp.Delete2 "PROFILE"
+        Case 3
+            mPart.Extension.CustomPropertyManager("").Add3 "MATERIAL NAME", 30, "304", 2
+        Case 5
+            mHi(i, mRun(i)) = mHi(i, mRun(i)) + 0.02
+        Case 6
+            cp.Add3 "NAME", 30, mPartId & "-99", 2
+    End Select
+End Sub
 
 ' A plate that carries other parts moves away from them, so
 ' that its etched face and the parts on it can be seen
@@ -2114,12 +2459,20 @@ Private Function SaveAsNew(ByVal doc As Object, ByVal path As String) As String
     Dim e As Long
     Dim w As Long
     Dim ok As Boolean
+    Dim x As Object
 
     If Dir$(path) <> "" Then
         SaveAsNew = "file exists: " & path
         Exit Function
     End If
-    ok = doc.Extension.SaveAs(path, 0, 1, Nothing, e, w)
+    ' All sheets are chosen here. Otherwise SOLIDWORKS can open
+    ' a window that asks for them, and the run waits for a click
+    If LCase$(Right$(path, 4)) = ".pdf" Then
+        Set x = mApp.GetExportFileData(1)
+        x.SetSheets 1, Empty
+        x.ViewPdfAfterSaving = False
+    End If
+    ok = doc.Extension.SaveAs(path, 0, 1, x, e, w)
     If Not ok Or e <> 0 Or Dir$(path) = "" Then SaveAsNew = "not saved (" & e & "): " & path
 End Function
 
@@ -2204,7 +2557,7 @@ Private Function BuildDrawing(ByVal basePath As String) As String
                 Exit Function
             End If
             v.SetName2 "PIECE " & mName(i) & mSuffix(i)
-            problem = OneBody(v, i, IIf(mBent(i), mFlatCfg(i), mCfg))
+            problem = OneBody(v, i, mFlatCfg(i))
             If problem <> "" Then
                 BuildDrawing = mName(i) & mSuffix(i) & ": " & problem
                 Exit Function
@@ -2219,13 +2572,11 @@ Private Function BuildDrawing(ByVal basePath As String) As String
                 BuildDrawing = mName(i) & mSuffix(i) & ": " & problem
                 Exit Function
             End If
-            If mBent(i) Then
-                mStep = "folded view of " & mName(i) & mSuffix(i)
-                problem = FoldedView(basePath & ".SLDPRT", i, 9.6, cy, mScale(i))
-                If problem <> "" Then
-                    BuildDrawing = mName(i) & mSuffix(i) & " folded: " & problem
-                    Exit Function
-                End If
+            mStep = "side view of " & mName(i) & mSuffix(i)
+            problem = FoldedView(basePath & ".SLDPRT", i, 9.6, cy, mScale(i))
+            If problem <> "" Then
+                BuildDrawing = mName(i) & mSuffix(i) & " side view: " & problem
+                Exit Function
             End If
             n = n + 1
         End If
@@ -2284,8 +2635,9 @@ Private Function ShownBodies(ByVal v As Object) As Long
     Next e
 End Function
 
-' The folded piece seen along its length, with its two
-' outside sizes, for the press brake
+' The finished piece seen along its length, with its two
+' outside sizes: for the press brake, or the thickness of a
+' flat plate
 Private Function FoldedView(ByVal partPath As String, ByVal i As Long, _
     ByVal cx As Double, ByVal cy As Double, ByVal ratio As Long) As String
 
@@ -2303,7 +2655,7 @@ Private Function FoldedView(ByVal partPath As String, ByVal i As Long, _
     End If
     FoldedView = OneBody(v, i, mCfg)
     If FoldedView <> "" Then Exit Function
-    v.SetName2 "FOLDED " & mName(i) & mSuffix(i)
+    v.SetName2 IIf(mBent(i), "FOLDED ", "EDGE ") & mName(i) & mSuffix(i)
     r = ratio
     Do
         v.ScaleRatio = Pair(1, r)
@@ -2775,12 +3127,10 @@ Private Function PieceView(ByVal v As Object, ByVal i As Long, _
         p = PlatePoint(v, i, a, b)
         EtchText v, mName(i) & mSuffix(i), p(0), p(1), PaperHeight(h)
     End If
-
-    If Not mBent(i) Then PieceView = InfoBox(v, i, cy)
 End Function
 
 ' The box belongs to a view, so its links read the cut list.
-' For a bent piece that is the folded view: the cut list of
+' That is the side view of the finished piece: the cut list of
 ' a flat configuration has other groups
 Private Function InfoBox(ByVal v As Object, ByVal i As Long, ByVal cy As Double) As String
     Dim text As String
@@ -2803,7 +3153,7 @@ Private Function InfoBox(ByVal v As Object, ByVal i As Long, ByVal cy As Double)
     End If
     Set an = n.GetAnnotation
     an.SetLeader3 0, 0, True, False, False, False
-    an.SetPosition2 11# * M, (cy + 1.2) * M, 0#
+    an.SetPosition2 11.7 * M, (cy + 1.2) * M, 0#
     mDraw.ClearSelection2 True
 End Function
 
@@ -3079,7 +3429,8 @@ Private Function Overall(ByVal v As Object, ByVal cx As Double, ByVal cy As Doub
     mDraw.ClearSelection2 True
     v.SelectEntity side(1), False
     v.SelectEntity side(2), True
-    Set d = mDraw.AddHorizontalDimension2(cx * M, (cy - halfH - 0.35) * M, 0#)
+    ' A small size gets its number beside the arrows
+    Set d = mDraw.AddHorizontalDimension2((cx + IIf(halfW < 0.3, halfW + 0.5, 0#)) * M, (cy - halfH - 0.35) * M, 0#)
     If d Is Nothing Then
         Overall = "no length dimension"
     Else
@@ -3089,7 +3440,7 @@ Private Function Overall(ByVal v As Object, ByVal cx As Double, ByVal cy As Doub
     mDraw.ClearSelection2 True
     v.SelectEntity side(3), False
     v.SelectEntity side(4), True
-    Set d = mDraw.AddVerticalDimension2((cx + halfW + 0.45) * M, cy * M, 0#)
+    Set d = mDraw.AddVerticalDimension2((cx + halfW + 0.45) * M, (cy + IIf(halfH < 0.2, halfH + 0.35, 0#)) * M, 0#)
     If d Is Nothing Then
         Overall = Overall & " no width dimension"
     Else
@@ -3142,7 +3493,7 @@ Private Sub ReadDrawing()
                     End If
                 Next g
             End If
-            If x.GetName2 Like "PIECE *" Or x.GetName2 Like "FOLDED *" Then Print #mLog, "SHOWN," & ShownBodies(x)
+            If sh Like "PLATES*" Then Print #mLog, "SHOWN," & ShownBodies(x)
             p = OnSheet(x, 0#, 0#, 0#)
             Print #mLog, "ORIGIN," & N4(p(0)) & "," & N4(p(1))
             Set a = x.GetFirstAnnotation3

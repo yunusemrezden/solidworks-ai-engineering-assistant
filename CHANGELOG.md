@@ -2,6 +2,17 @@
 
 One entry for each upload, newest first.
 
+## 30 December 2026
+
+- Flat plates in welded assemblies are sheet metal bodies too, each with its own flat pattern and a side view with the thickness
+- Shorter feature tree: outline, holes and cut corners in one sketch, shared sketch planes, and names such as `RIB 1` instead of `PLATE 3`
+- Different thicknesses in one part: every piece keeps its own value
+- The macro reads the cut list back and compares it with the form, and the flat size in the cut list with the measured one, before it saves
+- `TEST_028`: six wrong values in a welded assembly
+- Fixed: SOLIDWORKS refused the property `Description` of sheet metal and the macro did not notice. The parts list was right, it reads another property
+- Fixed: a PDF export could wait for a click. All sheets are now chosen in the code
+- W-005: the ribs touch the wall, with a corner cut for the bend radius
+
 ## 29 December 2026, second upload
 
 - README: "What's new", welded assemblies with an example drawing, this changelog

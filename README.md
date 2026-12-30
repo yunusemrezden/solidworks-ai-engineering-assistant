@@ -16,6 +16,7 @@ request -> AI -> form (JSON) -> engineer approves -> VBA engine -> part, STEP, f
 
 ## What's new
 
+- **30 December 2026:** flat plates in welded assemblies are sheet metal too, the macro reads its own cut list back before it saves, and wrong values are tested on a welded assembly in SOLIDWORKS.
 - **29 December 2026:** welded assemblies of flat and bent plates, gussets with cut corners, and the other hand of a part from one form.
 - **28 December 2026:** bent brackets, trays, automatic drawings, flat pattern DXF files and a press brake estimate.
 
@@ -73,10 +74,11 @@ That request became [this form](specs/W-009.json) and this drawing (cropped, bot
 
 ![W-009: exploded view, parts list, flat patterns and information boxes](images/W-009-drawing.png)
 
-- **Every piece is a real body** with its own flat pattern, information box and laser file. Names, quantities and descriptions are linked to the cut list, nobody types them.
+- **Every piece is a sheet metal body**, also a flat plate, with its own flat pattern, side view, information box and laser file. The feature tree is short and says what each piece is: `FORMED RAIL 1`, `RIB 2`, `SHELF 1`. Names, quantities and descriptions are linked to the cut list, nobody types them.
 - **The laser marks the assembly.** Weld lines, part names, bend marks and matching letters at the joints are etched on the face that the other parts touch. The form asks for each of them, the program does not decide.
 - **Parts must fit.** Parts that run into each other are rejected, also a gusset that hits a bend radius. A part that touches nothing is rejected too.
 - **Left and right are two forms.** [`mirror.py`](tools/mirror.py) makes the other hand, so each hand has its own part file and drawing.
+- **The cut list is read back before anything is saved.** Every property is compared with the form, and the flat size that SOLIDWORKS writes into the cut list with the measured one.
 - **A second program checks it.** [`verify_weldment.py`](tools/verify_weldment.py) plans the assembly again from the form and compares it with the model, the drawing and the laser files.
 
 | Spec | Request | Outcome |
@@ -91,7 +93,7 @@ That request became [this form](specs/W-009.json) and this drawing (cropped, bot
 | W-008 | The same bracket, right hand, made by `mirror.py` | **PASS** |
 | W-009 | Formed angle with three gussets | **PASS** |
 
-All thirty specs were run on 29 December 2026: 20 built, 2 blocked, 8 rejected, 0 mismatches in the second check. The files of this run are not in `results/` yet.
+All thirty specs were run on 30 December 2026: 20 built, 2 blocked, 8 rejected, 0 mismatches in the second check. The files of this run are not in `results/` yet.
 
 ## How it earns trust
 
@@ -101,7 +103,7 @@ All thirty specs were run on 29 December 2026: 20 built, 2 blocked, 8 rejected, 
 - **The drawing is measured.** Its dimensions are real SOLIDWORKS dimensions between model edges, and each value is compared with the form. A hole number is placed only where the calculated hole is really found.
 - **The laser file is checked too.** SOLIDWORKS writes full bend lines on the cut layer. The macro replaces them with short yellow marks on an `ETCH` layer, only on bends that go up, and turns the sheet over if most bends go down. `verify_results.py` then checks the marks and that no hole is mirrored.
 - **It asks whether the part can be bent.** For A36, 304 and 5052-H32 the report gives weight, cut length, die opening, the radius that air bending will really give, and tons, plus a springback range with a first angle to try. It warns when a leg is too short for the die or a hole lies over the die opening ([example](results/B-012_report.md)).
-- **The checks were tested with wrong answers.** Twenty-six wrong values, one at a time, for legs, bend angles, holes, countersinks, slots, corner reliefs and weld gaps. All 26 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt), [log D](results/TEST_027_log.txt)).
+- **The checks were tested with wrong answers.** Thirty-two wrong values, one at a time, for legs, bend angles, holes, countersinks, slots, corner reliefs, weld gaps and the cut list of a welded assembly. All 32 were caught by the right check ([log A](results/TEST_026A_log.txt), [log B](results/TEST_026B_log.txt), [log C](results/TEST_026C_log.txt), [log D](results/TEST_027_log.txt), [log E](results/TEST_028_log.txt)).
 - **A second program checks the first.** [`verify_results.py`](tools/verify_results.py) recalculates every size from the form and measures the DXF files itself. It found 0 mismatches.
 
 ## Set up
@@ -147,7 +149,7 @@ python -m unittest discover tests
 - Screws #10, 1/4 and 5/16 (ASME B18.2.8 clearance, ASME B18.3 flat heads). Edge distance and countersink depth rules are examples.
 - Drawings and DXF files are made for `bent_bracket` and `tray` specs, not for the older `l_bracket` type.
 - Trays: 90 degree flanges on 2 to 4 sides, holes in the base only. Flanges have no holes, and there are no hems.
-- Welded assemblies: rectangular plates and 90 degree bends, no tubes or profiles, and no weld symbols. Their wrong value tests run in Python only, not in SOLIDWORKS yet.
+- Welded assemblies: rectangular plates and 90 degree bends, no tubes or profiles, and no weld symbols. Six wrong values are tested in SOLIDWORKS, the others in Python only.
 - Tolerances and material appear on the drawing only if the request gives them. The program never invents them.
 - Etched marks are 3/8 in long and 3/8 in from the edge, as an example. Bends that go down get no mark. Test the DXF on scrap first: layer and colour rules differ between lasers.
 - K-factors are examples. Use your own press brake data.

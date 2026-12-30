@@ -4,7 +4,7 @@ Read this first in every new chat. Update it at the end of every work session, a
 No customer, job, part number, drawing or file path of a real job belongs in this file.
 Every upload to GitHub also gets an entry in `CHANGELOG.md`. PDF files made by SOLIDWORKS store the user name of the computer as author: empty it before an upload.
 
-**Last update:** 29 December 2026
+**Last update:** 30 December 2026
 
 ## What the project does
 
@@ -14,12 +14,12 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 
 | Item | State |
 |---|---|
-| Public code | GitHub `main`, 29 December 2026: code, tests, forms and notes are the same as on the computer. The macro file (`.swp`) stays on the computer |
-| Part types | L bracket, bent bracket (5 to 135 degrees, holes, countersinks, slots), tray (2 to 4 flanges, corner relief, base holes), welded assembly of flat and bent plates (90 degree bends) |
-| Example specs | 30. Last full run 29 December 2026, 19:32: 20 built, 2 blocked and 8 rejected, as intended |
+| Public code | GitHub `main`, 30 December 2026: code, tests, forms and notes are the same as on the computer. The macro file (`.swp`) stays on the computer |
+| Part types | L bracket, bent bracket (5 to 135 degrees, holes, countersinks, slots), tray (2 to 4 flanges, corner relief, base holes), welded assembly of flat and bent plates (90 degree bends), every plate a sheet metal body with its own flat pattern |
+| Example specs | 30. Last full run 30 December 2026, 09:11: 20 built, 2 blocked and 8 rejected, as intended |
 | Independent check | `verify_results.py`: 0 mismatches on that run |
-| Python tests | 65 of 65 pass, 29 December 2026 |
-| Wrong value tests | 26 of 26 caught, run again on 29 December 2026 with the final macro |
+| Python tests | 65 of 65 pass, 30 December 2026 |
+| Wrong value tests | 32 of 32 caught, 30 December 2026, with the final macro. Six of them in a welded assembly (`TEST_028`) |
 | License | MIT |
 
 ## Not proven yet
@@ -27,12 +27,13 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 - Starting SOLIDWORKS from `make_bracket.py` has not been tested.
 - No part has been cut, bent and measured.
 - Welded assemblies: only 90 degree bends, no tube or profile. No welded assembly has been made and measured.
-- Welded assemblies have no wrong value test in SOLIDWORKS yet, only in Python.
+- A flat pattern that really fails has not been tested. The check for a zero flat size exists, but no test part produced one.
+- SOLIDWORKS stopped answering after tests on 29 and 30 December. The cause is not proven. It did not come back in the last runs.
 - K-factors and press brake numbers are examples, not shop data.
 
 ## Not on GitHub yet
 
-- Drawings, reports and laser files of the specs W-001 to W-009. `results/` still holds the run of 28 December with 21 specs
+- Drawings, reports and laser files of the specs W-001 to W-009. `results/` still holds the run of 28 December with 21 specs, plus the logs of the wrong value tests
 
 ## State of the candidates, 29 December 2026
 
@@ -87,6 +88,8 @@ Next open steps: tubes and profiles with a cut length list, the bend table conne
 
 | Date | What was added | Checked by |
 |---|---|---|
+| 30 Dec 2026 | Flat plates as sheet metal, shared planes, clear names, own thickness for each piece, side view of every piece | 30 spec run, `verify_results.py`, every welded sheet seen by eye |
+| 30 Dec 2026 | Cut list read back, flat size check, PDF without a window, `TEST_028` | 32 of 32 wrong values caught |
 | 29 Dec 2026 | Cut corners for gussets: they fit around the bend radius, and the etched lines get shorter with them | W-009 in CAD, 2 Python tests |
 | 29 Dec 2026 | Bent pieces in welded assemblies: real sheet metal bodies, one flat pattern configuration each, bend lines, folded view, bend marks. Every piece at its own scale | 30 spec run, `verify_results.py`, flat length by hand |
 | 29 Dec 2026 | `mirror.py`: the form of the other hand | 4 Python tests, W-007 and W-008 built in CAD |

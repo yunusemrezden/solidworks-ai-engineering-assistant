@@ -1381,3 +1381,87 @@ Failed:
 LogOnly:
     AppendLine logPath, "TEST 027 - FAIL while closing: " & Err.Description
 End Sub
+
+' ==========================================
+' TEST 028 - WRONG VALUES IN A WELDED ASSEMBLY (W-005)
+' One run without a fault has to pass, then each fault
+' has to stop the run before a part or drawing is saved
+' ==========================================
+Public Sub TEST_028()
+    On Error GoTo Failed
+
+    Dim swApp As Object
+    Dim rootPath As String
+    Dim outPath As String
+    Dim logPath As String
+    Dim basePath As String
+    Dim json As String
+    Dim i As Long
+    Dim failures As Long
+    Dim caseName As String
+    Dim wanted As String
+    Dim found As String
+    Dim ok As Boolean
+
+    Set swApp = Application.SldWorks
+    rootPath = ProjectRoot(swApp)
+    outPath = rootPath & "\output\" & _
+        Format(Now, "yyyymmdd_hhnnss") & "_TEST_028"
+    MkDir outPath
+    logPath = outPath & "\test_log.txt"
+    If swApp.GetDocumentCount > 0 Then
+        AppendLine logPath, "STOPPED: close all documents first."
+        Exit Sub
+    End If
+    json = ReadTextFile(rootPath & "\specs\W-005.json")
+
+    For i = 0 To 6
+        Select Case i
+            Case 0
+                caseName = "Correct values"
+                wanted = ""
+            Case 1
+                caseName = "Wrong total quantity"
+                wanted = "TOTAL is '9*9 =81'"
+            Case 2
+                caseName = "Profile deleted"
+                wanted = "PROFILE is ''"
+            Case 3
+                caseName = "Wrong material"
+                wanted = "MATERIAL NAME is '304'"
+            Case 4
+                caseName = "A plate built as a plain solid"
+                wanted = "plate 6 has no flat pattern"
+            Case 5
+                caseName = "Flat pattern 0.02 longer than the cut list says"
+                wanted = "and not 20.0200"
+            Case 6
+                caseName = "Wrong part name"
+                wanted = "NAME is 'W-005-99'"
+        End Select
+
+        basePath = outPath & "\W-005_CASE_" & i
+        SetWeldmentFault i
+        found = RunWeldment(swApp, json, basePath)
+        If i = 0 Then
+            ok = (found = "" And Dir$(basePath & ".pdf") <> "")
+        Else
+            ok = (InStr(found, wanted) > 0 And _
+                Dir$(basePath & ".SLDPRT") = "" And _
+                Dir$(basePath & ".pdf") = "")
+        End If
+        If Not ok Then failures = failures + 1
+        AppendLine logPath, caseName & ": " & IIf(ok, "PASS", "FAIL") & _
+            " | wanted " & wanted & " | found " & found
+        CloseGeneratedPart swApp, outPath
+        CloseGeneratedPart swApp, outPath
+    Next i
+
+    AppendLine logPath, "TEST 028 - " & _
+        IIf(failures = 0, "PASS", "FAIL, " & failures & " case(s)")
+    Exit Sub
+
+Failed:
+    AppendLine logPath, "Error " & Err.Number & ": " & Err.Description
+    AppendLine logPath, "TEST 028 - FAIL"
+End Sub

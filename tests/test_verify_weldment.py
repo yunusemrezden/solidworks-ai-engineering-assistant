@@ -82,13 +82,13 @@ def fake_run(folder, spec=SPEC):
             place = f"X {a - x1:.3f}" if a == c else f"Y {b - y1:.3f}"
             text += f"/BEND {n}: {place}  {'UP' if p.bend_is_up(bend) else 'DOWN'} 90\u00b0  R {p.radius:.3f}/K {p.k_factor:.3f}"
         note = ["NOTE", "", 11, 10, text]
-        rows += [] if p.bent else [note]
         rows += [["DIM", x2 - x1, "False"], ["DIM", y2 - y1, "False"]]
-        if p.bent:
-            lo, hi = check.folded_box(p)
-            rows.append(["VIEW", "PLATES 1", f"FOLDED {box['name']}", check.SEEN[p.run, 1][0], 9, 9, scale])
-            rows += [["SHOWN", 1], note]
-            rows += [["DIM", hi[k] - lo[k], "False"] for k in range(3) if k != p.run]
+        lo, hi = check.folded_box(p) if p.bent else (p.lo, p.hi)
+        run = p.run if p.bent else p.v if hi[p.v] - lo[p.v] > hi[p.u] - lo[p.u] else p.u
+        name = f"{'FOLDED' if p.bent else 'EDGE'} {box['name']}"
+        rows.append(["VIEW", "PLATES 1", name, check.SEEN[run, 1][0], 9, 9, scale])
+        rows += [["SHOWN", 1], note]
+        rows += [["DIM", hi[k] - lo[k], "False"] for k in range(3) if k != run]
 
         dxf = ["0", "LAYER", "2", "CUT", "62", "7", "0", "LAYER", "2", "ETCH", "62", "2"]
         corners = [check.view_of(p, q) for q in p.outline()]
@@ -152,6 +152,8 @@ class VerifyWeldment(unittest.TestCase):
             (run, "DIM,24.0,False", "DIM,23.0,False"),
             (run, "X 3.000", "X 3.100"),
             (run, "END,True", "END,False"),
+            (run, "EDGE W-001-3", "PIECE V"),
+            (run, "DIM,0.25,False", "DIM,0.375,False"),
             (base, "62\n2", "62\n1"),
             (base, "LINE\n8\nETCH", "LINE\n8\nCUT"),
             (base, "LINE\n8\nCUT", "LINE\n8\nETCH"),

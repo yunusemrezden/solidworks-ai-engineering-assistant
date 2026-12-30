@@ -1761,14 +1761,22 @@ Private Function SaveDrawing( _
     Dim errors As Long
     Dim warnings As Long
     Dim result As Boolean
+    Dim choice As Object
 
     If Dir$(path) <> "" Then
         SaveDrawing = "file exists: " & path
         Exit Function
     End If
 
+    ' All sheets are chosen here. Otherwise SOLIDWORKS can open
+    ' a window that asks for them, and the run waits for a click
+    If LCase$(Right$(path, 4)) = ".pdf" Then
+        Set choice = Application.SldWorks.GetExportFileData(1)
+        choice.SetSheets 1, Empty
+        choice.ViewPdfAfterSaving = False
+    End If
     result = swModel.Extension.SaveAs( _
-        path, 0, 1, Nothing, errors, warnings)
+        path, 0, 1, choice, errors, warnings)
     If result = False Or errors <> 0 Or Dir$(path) = "" Then
         SaveDrawing = "not saved (" & errors & "): " & path
     End If
