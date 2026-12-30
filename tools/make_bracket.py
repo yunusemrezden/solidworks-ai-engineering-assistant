@@ -24,13 +24,18 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import weldment
+
 MACRO = ROOT / "macro" / "SheetMetalSpecRunner.swp"
-STATUSES = ("confirmed", "estimated", "guessed")
+STATUSES = ("confirmed", "estimated", "scaled", "guessed")
 INPUTS = {
     "l_bracket": ["base_length", "base_width", "thickness", "inside_radius",
                   "k_factor", "flange_length", "bend_angle"],
     "bent_bracket": ["thickness", "inside_radius", "k_factor", "width", "legs", "bends"],
     "tray": ["base_length", "base_width", "thickness", "inside_radius", "k_factor", "flanges"],
+    "weldment": ["material", "assembly_qty", "etch_margin", "etch_weld_lines", "etch_part_name",
+                 "etch_match_marks"],
 }
 # Word that must be in the request before a material counts as confirmed
 MATERIALS = {"A36": "a36", "304": "304", "5052-H32": "5052"}
@@ -116,11 +121,18 @@ def entries(spec):
         raise SpecError("part_id may use letters, digits, _ and -")
 
     names = list(INPUTS[kind])
+    if kind == "weldment":
+        plates = spec.get("plate_count")
+        if not isinstance(plates, int) or not 1 <= plates <= 60:
+            raise SpecError("plate_count must be 1 to 60")
+        if weldment.is_bent(spec):
+            names += ["k_factor", "etch_bend_marks"]
+        names += [f"plate_{n}" for n in range(1, plates + 1)]
     if kind != "l_bracket":
-        count = spec.get("hole_count")
-        if not isinstance(count, int) or not 0 <= count <= 20:
-            raise SpecError("hole_count must be 0 to 20")
-        names += [name for name in OPTIONS if name in spec]
+        count, most = spec.get("hole_count"), 200 if kind == "weldment" else 20
+        if not isinstance(count, int) or not 0 <= count <= most:
+            raise SpecError(f"hole_count must be 0 to {most}")
+        names += [name for name in OPTIONS if name in spec and name not in names]
         names += [f"hole_{n}" for n in range(1, count + 1)]
 
     result = []
@@ -132,9 +144,20 @@ def entries(spec):
             raise SpecError(f"{name} has no valid status")
         if not entry.get("source"):
             raise SpecError(f"{name} has no source")
-        if name.startswith("hole_"):
+        if name.startswith("plate_"):
+            # The request states the sizes. The position is often calculated,
+            # so tools/weldment.py checks that the plates really touch
+            if "legs" in entry:
+                claimed = [entry.get(k) for k in ("length", "thickness", "radius")]
+                claimed += [t.split()[-1] for t in str(entry["legs"]).split(",") if t.strip()]
+            else:
+                claimed = [entry.get(k) for k in ("dx", "dy", "dz")]
+                claimed += [t.split()[0] for t in str(entry.get("clips", "")).split(",") if t.strip()]
+        elif kind == "weldment" and name.startswith("hole_"):
+            claimed = [entry.get("diameter")]
+        elif name.startswith("hole_"):
             claimed = [entry[k] for k in HOLE_NUMBERS if k in entry]
-        elif name == "material":
+        elif name == "material" or name.startswith("etch_") and name != "etch_margin":
             claimed = []
         else:
             value = entry.get("value")
@@ -171,6 +194,15 @@ def distrust(spec, request):
 def describe(entry):
     if "value" in entry:
         return str(entry["value"])
+    if "dx" in entry:
+        return (f"{entry.get('description', '')} {entry['dx']} x {entry['dy']} x {entry['dz']}, "
+                f"at {entry['x']}, {entry['y']}, {entry['z']}")
+    if "legs" in entry:
+        return (f"{entry.get('description', '')} {entry['thickness']} thick, legs {entry['legs']}, "
+                f"{entry['length']} long, at {entry['x']}, {entry['y']}, {entry['z']}")
+    if "plate" in entry:
+        place = ", ".join(f"{k} {entry[k]}" for k in "xyz" if k in entry)
+        return f"plate {entry['plate']}, dia {entry['diameter']}, at {place}"
     size = f"{entry['screw']} {entry['fit']} {entry['head']}"
     if "length" in entry:
         size += f" {entry['length']} {entry.get('direction', '')}"
@@ -181,21 +213,27 @@ def describe(entry):
 
 def review(spec, ask=input):
     """Show the form. The engineer approves it or stops."""
+    if spec["part_type"] == "weldment":
+        try:
+            weldment.show(weldment.plan(spec))
+        except (weldment.PlanError, KeyError, TypeError, ValueError) as error:
+            raise SpecError(f"the plates do not fit: {error}")
     print(f"\n{spec['part_id']}: {spec.get('request', '')}\n")
     for name, entry, _ in entries(spec):
-        mark = {"confirmed": " ", "estimated": "~", "guessed": "?"}[entry["status"]]
+        mark = {"confirmed": " ", "estimated": "~", "scaled": "#", "guessed": "?"}[entry["status"]]
         print(f" {mark} {name:<15}{describe(entry):<48}{entry['source']}")
-    print("\n ~ estimated   ? guessed, needs your decision\n")
+    print("\n ~ estimated   # scaled from a picture, ask before cutting   ? guessed, needs your decision\n")
 
-    guessed = [e for _, e, _ in entries(spec) if e["status"] == "guessed"]
+    guessed = [e for _, e, _ in entries(spec) if e["status"] in ("guessed", "scaled")]
     question = "Build this part? [y/N] "
     if guessed:
-        question = f"Approve the {len(guessed)} guessed value(s) and build? [y/N] "
+        question = f"Approve the {len(guessed)} guessed or scaled value(s) and build? [y/N] "
     if ask(question).strip().lower() not in ("y", "yes", "e", "evet"):
         return False
     for entry in guessed:
+        old = entry["status"]
         entry["status"] = "confirmed"
-        entry["source"] = f"approved by engineer {date.today()} (was: {entry['source']})"
+        entry["source"] = f"approved by engineer {date.today()} (was {old}: {entry['source']})"
     return True
 
 

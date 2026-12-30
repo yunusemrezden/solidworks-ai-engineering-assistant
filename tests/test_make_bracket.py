@@ -52,6 +52,26 @@ class Review(unittest.TestCase):
         self.assertFalse(mb.review(s, ask=lambda q: ""))
         self.assertEqual(s["thickness"]["status"], "guessed")
 
+    def test_a_scaled_size_needs_the_same_approval(self):
+        s = spec("L-001")
+        s["base_width"]["status"] = "scaled"
+        self.assertFalse(mb.review(s, ask=lambda q: ""))
+        self.assertTrue(mb.review(s, ask=lambda q: "y"))
+        self.assertEqual(s["base_width"]["status"], "confirmed")
+        self.assertIn("was scaled", s["base_width"]["source"])
+
+    def test_weldment_sizes_are_checked_against_the_request(self):
+        s = spec("W-001")
+        self.assertEqual(mb.distrust(s, s["request"]), [])
+        s["plate_5"]["dz"] = 7.1
+        self.assertEqual(mb.distrust(s, s["request"]), ["plate_5"])
+
+    def test_weldment_with_a_gap_stops(self):
+        s = spec("W-001")
+        s["plate_5"].update(y=0.3, z=-7.7, dz=6.9)
+        with self.assertRaises(mb.SpecError):
+            mb.review(s, ask=lambda q: "y")
+
     def test_yes_records_the_approval(self):
         s = spec("L-003")
         self.assertTrue(mb.review(s, ask=lambda q: "y"))

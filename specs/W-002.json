@@ -1,0 +1,23 @@
+{
+  "part_id": "W-002",
+  "part_type": "weldment",
+  "units": "in",
+  "request": "Wall shelf, 304 stainless, 1 needed. Back plate 14 x 10 x 3/8 with four 0.531 holes. Two 1/4 ribs 8 x 6. Shelf plate 14 x 9 x 3/8 with one 1.5 hole. No match marks.",
+  "material": {"value": "304", "status": "confirmed", "source": "stated in request"},
+  "assembly_qty": {"value": 1, "status": "confirmed", "source": "stated in request"},
+  "etch_margin": {"value": 0.375, "status": "confirmed", "source": "stated in request"},
+  "etch_weld_lines": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_part_name": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_match_marks": {"value": "no", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 4,
+  "plate_1": {"description": "3/8 BACK", "x": -7, "y": -5, "z": -0.375, "dx": 14, "dy": 10, "dz": 0.375, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "1/4 RIB", "x": -5, "y": -4, "z": 0, "dx": 0.25, "dy": 6, "dz": 8, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_3": {"description": "1/4 RIB", "x": 4.75, "y": -4, "z": 0, "dx": 0.25, "dy": 6, "dz": 8, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_4": {"description": "3/8 SHELF", "x": -7, "y": 2, "z": 0, "dx": 14, "dy": 0.375, "dz": 9, "method": "WATERJET", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 5,
+  "hole_1": {"plate": 1, "x": -6, "y": -4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"plate": 1, "x": -6, "y": 4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_3": {"plate": 1, "x": 6, "y": -4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_4": {"plate": 1, "x": 6, "y": 4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_5": {"plate": 4, "x": 0, "z": 5, "diameter": 1.5, "status": "confirmed", "source": "stated in request"}
+}

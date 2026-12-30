@@ -10,6 +10,9 @@ import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verify_weldment
+
 TOL_IN = 0.0001
 TOL_DEG = 0.01
 
@@ -537,6 +540,13 @@ def main(spec_dir, results):
                 print(f'{row["spec"]}: {row["outcome"]} ({row["detail"]})')
                 continue
             spec = json.loads(Path(spec_dir, row["spec"]).read_text())
+            if spec["part_type"] == "weldment":
+                errors = verify_weldment.check(spec, Path(results).parent)
+                for e in errors:
+                    print(f'{row["spec"]}: {e}')
+                bad += len(errors)
+                print(f'{row["spec"]}: checked')
+                continue
             if spec["part_type"] == "tray":
                 tray = Tray(spec)
                 bad += check_bent(spec, bent.get(row["spec"], {}), row["spec"], tray.expected())

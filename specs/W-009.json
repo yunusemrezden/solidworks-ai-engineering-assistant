@@ -1,0 +1,20 @@
+{
+  "part_id": "W-009",
+  "part_type": "weldment",
+  "units": "in",
+  "request": "Stiffened angle, A36 steel, 1 needed. One 1/4 formed angle 24 long, 6 deep and 10 high, 1/4 inside radius. Three 1/4 gussets 6 x 8 in the corner, welded to both legs, with a 0.5 cut for the bend radius and a 3 cut at the free corner. Etch weld lines, part names and bend marks, 3/8 from every edge. No match marks.",
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
+  "assembly_qty": {"value": 1, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.434, "status": "estimated", "source": "example value, verify with press brake data"},
+  "etch_margin": {"value": 0.375, "status": "confirmed", "source": "stated in request"},
+  "etch_weld_lines": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_part_name": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_match_marks": {"value": "no", "status": "confirmed", "source": "stated in request"},
+  "etch_bend_marks": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 4,
+  "plate_1": {"description": "1/4 FORMED ANGLE", "x": 0, "y": 0, "z": 6, "run": "+x", "length": 24, "legs": "-z 6, +y 10", "side": "-y", "thickness": 0.25, "radius": 0.25, "method": "LASER CUT + PRESS BRAKE", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "1/4 GUSSET", "x": 4, "y": 0, "z": 0, "dx": 0.25, "dy": 8, "dz": 6, "clips": "0.5 -y -z, 3 +y +z", "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_3": {"description": "1/4 GUSSET", "x": 12, "y": 0, "z": 0, "dx": 0.25, "dy": 8, "dz": 6, "clips": "0.5 -y -z, 3 +y +z", "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_4": {"description": "1/4 GUSSET", "x": 20, "y": 0, "z": 0, "dx": 0.25, "dy": 8, "dz": 6, "clips": "0.5 -y -z, 3 +y +z", "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 0
+}

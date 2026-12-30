@@ -117,6 +117,7 @@ Private Sub RunOneSpec( _
     Dim detail As String
     Dim guessed As String
     Dim bent As Boolean
+    Dim weld As Boolean
     Dim built As Boolean
     Dim startTime As Double
     Dim elapsed As Double
@@ -129,6 +130,14 @@ Private Sub RunOneSpec( _
 
     json = ReadTextFile(specPath)
     partId = SafeId(ReadText(json, "part_id"))
+
+    If LCase$(ReadText(json, "part_type")) = "weldment" Then
+        weld = True
+        detail = RunWeldment(swApp, json, outPath & "\" & partId)
+        outcome = WeldmentOutcome()
+        If detail = "" Then detail = "Built. Run tools\verify_weldment.py"
+        GoTo Finish
+    End If
 
     TrayActive = False
     BBMeasCut = 0#
@@ -146,7 +155,7 @@ Private Sub RunOneSpec( _
 
     If guessed <> "" Then
         outcome = "BLOCKED"
-        detail = "Confirm guessed inputs first: " & guessed
+        detail = "Confirm guessed or scaled inputs first: " & guessed
         GoTo Finish
     End If
 
@@ -228,7 +237,10 @@ Finish:
     If elapsed < 0# Then elapsed = elapsed + 86400#
 
     WriteResult outPath, specName, partId, outcome, detail, elapsed
-    If bent Then
+    If weld Then
+        AppendLine outPath & "\" & partId & "_report.md", _
+            "# " & partId & ": " & outcome & vbCrLf & vbCrLf & detail
+    ElseIf bent Then
         WriteBentReport outPath, partId, specName, outcome, detail
     Else
         WriteReport outPath, partId, outcome, detail
@@ -276,7 +288,7 @@ Private Function LoadSpec(ByVal json As String) As String
 
         Select Case mStatus(i)
             Case "confirmed", "estimated"
-            Case "guessed"
+            Case "guessed", "scaled"
                 LoadSpec = LoadSpec & fields(i) & " "
             Case Else
                 Err.Raise 5, , fields(i) & " has no valid status."
@@ -325,7 +337,8 @@ Private Sub NoteStatus( _
 
     Select Case LCase$(ReadField(json, key, "status"))
         Case "confirmed", "estimated"
-        Case "guessed"
+        ' scaled: measured from a picture, never as good as a written size
+        Case "guessed", "scaled"
             guessed = guessed & key & " "
         Case Else
             Err.Raise 5, , key & " has no valid status."

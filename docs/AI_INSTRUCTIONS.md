@@ -5,7 +5,7 @@ You can also copy a file from `specs/` and edit it by hand.
 
 ---
 
-Convert the request into one JSON object. Use the first format for one bend, the second for several bends or any holes, the third for a tray or box. Return only the JSON.
+Convert the request into one JSON object. Use the first format for one bend, the second for several bends or any holes, the third for a tray or box, the last for flat and bent plates welded together. Return only the JSON.
 
 Rules
 
@@ -13,6 +13,7 @@ Rules
 2. Give every input a `status`:
    - `confirmed`: the request states the value.
    - `estimated`: taken from a named table or rule. Name it in `source`.
+   - `scaled`: measured from a picture, because the drawing shows the size but does not write it. Say so in `source`. It blocks the build like a guess, because a scaled size looks real and is not.
    - `guessed`: anything else.
 3. Never mark a value `confirmed` if the request does not state it.
 4. Do not leave out an input. If it is missing from the request, give your best value and mark it `guessed`.
@@ -96,4 +97,73 @@ Rules
   "hole_1": {"x": 2.5, "y": 2, "screw": "1/4", "fit": "normal", "head": "slot", "length": 1, "direction": "y", "status": "confirmed", "source": "stated in request"},
   "hole_2": {"x": 7, "y": 3, "screw": "5/16", "fit": "normal", "head": "plain", "status": "confirmed", "source": "stated in request"}
 }
+```
+
+## Welded assemblies
+
+Flat rectangular plates and bent pieces with 90 degree bends. No tubes or profiles yet.
+
+- `y` points up, `z` points to the viewer, `x` to the right. All plates share the same origin.
+- `x`, `y`, `z` of a plate is its lowest corner. `dx`, `dy`, `dz` are its sizes. One of the three is the thickness.
+- Plates may touch. They may not run into each other: the program rejects that.
+- `description` starts with the thickness and goes to the parts list. `method` is `LASER CUT`, `WATERJET`, `SAW`, `TUBE LASER`, `PRESS BRAKE`, `PRESS`, `CNC MACHINE` or `LATHE`. The program does not choose it.
+- `clips` is optional and only for flat plates: `"0.5 -y -z"` cuts 0.5 x 45 degrees off the corner at low y and low z. Several are separated by a comma.
+- A hole goes through the whole plate. Give the number of the plate, the `diameter` and the two directions in which the plate is flat: `x` and `y`, `x` and `z`, or `y` and `z`.
+- `etch_weld_lines`, `etch_part_name` and `etch_match_marks` are questions for a person. Never answer them yourself: if the request does not say, use the status `guessed`.
+- `etch_margin` is the distance between an etched line and an edge.
+- A method with two steps is joined with ` + `: `LASER CUT + PRESS BRAKE`.
+- With match marks, identical pieces get a suffix (`_1`, `_2`), their own view and laser file, and quantity 1 x assembly quantity.
+- The drawing has no weld symbols. Add them by hand if the customer gives them.
+
+```json
+{
+  "part_id": "W-002",
+  "part_type": "weldment",
+  "units": "in",
+  "request": "Wall shelf, 304 stainless, 1 needed. Back plate 14 x 10 x 3/8 with four 0.531 holes. Two 1/4 ribs 8 x 6. Shelf plate 14 x 9 x 3/8 with one 1.5 hole. No match marks.",
+  "material": {"value": "304", "status": "confirmed", "source": "stated in request"},
+  "assembly_qty": {"value": 1, "status": "confirmed", "source": "stated in request"},
+  "etch_margin": {"value": 0.375, "status": "confirmed", "source": "stated in request"},
+  "etch_weld_lines": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_part_name": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_match_marks": {"value": "no", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 4,
+  "plate_1": {"description": "3/8 BACK", "x": -7, "y": -5, "z": -0.375, "dx": 14, "dy": 10, "dz": 0.375, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "1/4 RIB", "x": -5, "y": -4, "z": 0, "dx": 0.25, "dy": 6, "dz": 8, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_3": {"description": "1/4 RIB", "x": 4.75, "y": -4, "z": 0, "dx": 0.25, "dy": 6, "dz": 8, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_4": {"description": "3/8 SHELF", "x": -7, "y": 2, "z": 0, "dx": 14, "dy": 0.375, "dz": 9, "method": "WATERJET", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 5,
+  "hole_1": {"plate": 1, "x": -6, "y": -4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"plate": 1, "x": -6, "y": 4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_3": {"plate": 1, "x": 6, "y": -4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_4": {"plate": 1, "x": 6, "y": 4, "diameter": 0.531, "status": "confirmed", "source": "stated in request"},
+  "hole_5": {"plate": 4, "x": 0, "z": 5, "diameter": 1.5, "status": "confirmed", "source": "stated in request"}
+}
+```
+
+### Bent pieces in a welded assembly
+
+A plate with `legs` instead of `dx`, `dy`, `dz` is bent. Think of a line on one face of the sheet, from corner to corner:
+
+- `x`, `y`, `z` is where the line starts, at the lower end of the piece.
+- `run` is the direction of the bend lines, `length` the size in that direction. Always write it with `+`.
+- `legs` lists direction and length of each leg on that face, between sharp corners: `"+x 5, +z 4"`. Up to 8 legs, every bend 90 degrees.
+- `side` is the direction from that face into the metal, at the first leg.
+- `thickness` and `radius` (inside radius) belong to the piece.
+- Use the face that the other parts touch. Then their positions are easy to read.
+- The form then also needs `k_factor`, and `etch_bend_marks` answered by a person.
+- A hole in a bent piece also needs `leg`, the number of the leg.
+- A part with a square corner can not stand in an inside corner: it runs into the bend radius. The program rejects that. Cut the corner with `clips`, at least as much as the inside radius (the program checks it), more if there is a weld, unless the request gives a size. A size that is not in the request is `guessed`.
+
+The other hand is not written by hand: `python tools/mirror.py specs/W-007.json W-008`. Left and right are two forms, two part files and two drawings.
+
+```json
+  "k_factor": {"value": 0.42, "status": "estimated", "source": "example value, verify with press brake data"},
+  "etch_bend_marks": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 2,
+  "plate_1": {"description": "1/4 FORMED ANGLE", "x": 0, "y": 0, "z": 0, "run": "+y", "length": 8, "legs": "+x 5, +z 4", "side": "-z", "thickness": 0.25, "radius": 0.25, "method": "LASER CUT + PRESS BRAKE", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "1/4 STIFFENER", "x": 0.5, "y": 2, "z": 0, "dx": 4, "dy": 0.25, "dz": 3, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 2,
+  "hole_1": {"plate": 1, "leg": 1, "x": 1.5, "y": 6, "diameter": 0.656, "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"plate": 1, "leg": 2, "y": 6, "z": 3, "diameter": 0.531, "status": "confirmed", "source": "stated in request"}
 ```

@@ -1,0 +1,22 @@
+{
+  "part_id": "W-006",
+  "part_type": "weldment",
+  "units": "in",
+  "request": "Post, A36 steel, 1 needed. One 3/16 channel 18 long, 5 wide and 3 deep outside, 3/16 inside radius. One 3/8 plate 3 x 12 on its back. One left and one right 3/16 ear, 4 long, legs 2 and 2.5 outside, one 0.406 hole each. Etch weld lines, part names and bend marks, 3/8 from every edge. No match marks.",
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
+  "assembly_qty": {"value": 1, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.42, "status": "estimated", "source": "example value, verify with press brake data"},
+  "etch_margin": {"value": 0.375, "status": "confirmed", "source": "stated in request"},
+  "etch_weld_lines": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_part_name": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_match_marks": {"value": "no", "status": "confirmed", "source": "stated in request"},
+  "etch_bend_marks": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 4,
+  "plate_1": {"description": "3/16 CHANNEL", "x": 0, "y": 0, "z": -3, "run": "+y", "length": 18, "legs": "+z 3, +x 5, -z 3", "side": "+x", "thickness": 0.1875, "radius": 0.1875, "method": "LASER CUT + PRESS BRAKE", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "3/8 PAD", "x": 1, "y": 3, "z": 0, "dx": 3, "dy": 12, "dz": 0.375, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_3": {"description": "3/16 EAR", "x": 0, "y": 2, "z": -2.5, "run": "+y", "length": 4, "legs": "+z 2, -x 2.5", "side": "-x", "thickness": 0.1875, "radius": 0.1875, "method": "LASER CUT + PRESS BRAKE", "status": "confirmed", "source": "stated in request"},
+  "plate_4": {"description": "3/16 EAR", "x": 5, "y": 2, "z": -2.5, "run": "+y", "length": 4, "legs": "+z 2, +x 2.5", "side": "+x", "thickness": 0.1875, "radius": 0.1875, "method": "LASER CUT + PRESS BRAKE", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 2,
+  "hole_1": {"plate": 3, "leg": 2, "x": -1.6, "y": 3, "diameter": 0.406, "status": "confirmed", "source": "stated in request"},
+  "hole_2": {"plate": 4, "leg": 2, "x": 6.6, "y": 3, "diameter": 0.406, "status": "confirmed", "source": "stated in request"}
+}

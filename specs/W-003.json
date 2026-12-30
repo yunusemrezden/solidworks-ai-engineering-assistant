@@ -1,0 +1,16 @@
+{
+  "part_id": "W-003",
+  "part_type": "weldment",
+  "units": "in",
+  "request": "Two 1/4 plates 6 x 4, one standing on the other. The height is not written, it was measured from the picture.",
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
+  "assembly_qty": {"value": 1, "status": "confirmed", "source": "stated in request"},
+  "etch_margin": {"value": 0.375, "status": "confirmed", "source": "stated in request"},
+  "etch_weld_lines": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_part_name": {"value": "yes", "status": "confirmed", "source": "stated in request"},
+  "etch_match_marks": {"value": "no", "status": "confirmed", "source": "stated in request"},
+  "plate_count": 2,
+  "plate_1": {"description": "1/4 BASE", "x": 0, "y": 0, "z": -4, "dx": 6, "dy": 0.25, "dz": 4, "method": "LASER CUT", "status": "confirmed", "source": "stated in request"},
+  "plate_2": {"description": "1/4 WEB", "x": 0, "y": 0.25, "z": -2.25, "dx": 6, "dy": 3, "dz": 0.25, "method": "LASER CUT", "status": "scaled", "source": "height measured from the picture, not written"},
+  "hole_count": 0
+}
