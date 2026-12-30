@@ -132,7 +132,7 @@ python tools/make_bracket.py --ai "ollama run llama3.1" "Hat bracket, ..."
 Two opposite bends in a low part? Ask first:
 
 ```
-python tools/bend_room.py --thickness 0.25 --radius 0.25 --height 1.1
+python tools/bend_room.py --thickness 0.25 --radius 0.25 --height 1.1 --die 1
 ```
 
 To run all examples, type `RunAllSpecs` in the VBA Immediate window. To check the published results:

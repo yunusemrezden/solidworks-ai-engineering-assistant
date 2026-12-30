@@ -1,6 +1,7 @@
 """Is there room between two bends? Asked before SOLIDWORKS starts.
 
     python tools/bend_room.py --thickness 0.25 --radius 0.25 --height 1
+    python tools/bend_room.py --thickness 0.25 --radius 0.125 --height 1.1 --die 1
     python tools/bend_room.py --spec specs/B-014.json
 
 Two opposite bends close together (an offset, or joggle) are easy to draw and
@@ -71,6 +72,17 @@ def problems(thickness, radius, legs, bends):
     return text
 
 
+def die_seat(thickness, radius, k_factor, leg, angles=(90, 90)):
+    """Flat metal from the second bend line to the start of the first bend.
+
+    At the second bend the sheet must reach the shoulder of the die, half an
+    opening away. If the first bend starts before that, it falls into the die.
+    `leg` is one entry of legs_between, `angles` are the first and second bend.
+    """
+    allowance = math.radians(abs(angles[1])) * (radius + k_factor * thickness)
+    return leg["straight"] + allowance / 2
+
+
 def check(spec):
     if spec.get("part_type") != "bent_bracket":
         return []
@@ -84,6 +96,8 @@ def main():
     parser.add_argument("--thickness", type=float)
     parser.add_argument("--radius", type=float)
     parser.add_argument("--height", type=float, help="overall height of an offset with two 90 degree bends")
+    parser.add_argument("--die", type=float, help="die opening: does the second bend still lie on the die?")
+    parser.add_argument("--k", type=float, default=0.44, help="K-factor for --die, 0.44 if not given")
     args = parser.parse_args()
     if args.spec:
         found = check(json.loads(args.spec.read_text(encoding="utf-8")))
@@ -93,6 +107,12 @@ def main():
         print(f"The two bends use {2 * (t + r):.3f} of {h:.3f}. Straight between them: {leg['straight']:.3f}")
         print(f"Largest inside radius with nothing straight between the bends: {leg['largest_possible']:.3f}")
         found = problems(t, r, [9, h - t, 9], [90, -90])
+        if args.die:
+            seat = die_seat(t, r, args.k, leg)
+            print(f"Second bend: {seat:.3f} flat up to the first bend, half of the die is {args.die / 2:.3f}")
+            if seat < args.die / 2:
+                found.append(f"the first bend falls into the {args.die:g} die at the second bend. "
+                             f"The die must not be wider than {2 * seat:.3f}")
     else:
         parser.error("give --spec, or --thickness, --radius and --height")
     for line in found:

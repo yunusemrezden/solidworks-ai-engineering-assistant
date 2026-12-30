@@ -19,14 +19,14 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 | Example specs | 31. Last full run 30 December 2026, 09:11, with 30 of them: 20 built, 2 blocked and 8 rejected, as intended. B-014 was run alone at 10:36 and rejected, as intended |
 | One command | Works, 30 December 2026. `make_bracket.py` started SOLIDWORKS itself, built the part and made the drawing: 14 s with SOLIDWORKS open, 17 s from closed. The AI answer came from a file and the approval was typed in advance |
 | Independent check | `verify_results.py`: 0 mismatches on that run |
-| Python tests | 73 of 73 pass, 30 December 2026, also on Windows |
+| Python tests | 75 of 75 pass, 30 December 2026. 73 of them also ran on Windows, before the die check was added |
 | Wrong value tests | 32 of 32 caught, 30 December 2026, with the final macro. Six of them in a welded assembly (`TEST_028`) |
 | License | MIT |
 
 ## Not proven yet
 
 - One command with a live AI has not been tested: no local model has filled in a form yet, and the retry after a wrong form was only tested in Python.
-- `bend_room.py` is geometry only. No press brake operator has confirmed its limit (straight metal of 2 x thickness between two bends).
+- `bend_room.py` is geometry only, also its die check. No press brake operator has confirmed its limit (straight metal of 2 x thickness between two bends).
 - No part has been cut, bent and measured.
 - Welded assemblies: only 90 degree bends, no tube or profile. No welded assembly has been made and measured.
 - A flat pattern that really fails has not been tested. The check for a zero flat size exists, but no test part produced one.
@@ -50,7 +50,7 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 | 7 Bend settings | Table tool done, `bend_table.py`. Not connected to the macro, the table has no shop data |
 | 8 Etched lines | Done for welded assemblies: weld lines, part name, match marks, bend marks as a question |
 
-Next open steps: a local model that fills in the form, a photo or PDF as input, tubes and profiles with a cut length list, the bend table connected to the macro.
+Next open steps: a local model that fills in the form, a photo or PDF as input, tubes and profiles with a cut length list, the bend table connected to the macro. The first real row of the bend table waits for a measured sample.
 
 ## Candidates
 
@@ -92,6 +92,7 @@ Next open steps: a local model that fills in the form, a photo or PDF as input, 
 |---|---|---|
 | 30 Dec 2026 | First run from a written request to the drawing without touching the screen. SOLIDWORKS stays open afterwards | Two runs in CAD, `verify_results.py` 0 mismatches |
 | 30 Dec 2026 | `bend_room.py`: two bends too close together, with the largest radius that fits. Spec B-014 | 6 Python tests, hand calculation, rejected by the macro too |
+| 30 Dec 2026 | `bend_room.py --die`: does the second bend still lie on the die? Three more lessons: assembly first, die seat, ask the operator before drawing | 2 Python tests, hand calculation. Not proven on a press brake |
 | 30 Dec 2026 | A wrong form goes back to the AI with the reason, three tries at most. Sizes that do not work go to the engineer, not to the AI | 2 Python tests |
 | 30 Dec 2026 | 13 lessons from a job with three bent parts | Waiting for the owner |
 | 30 Dec 2026 | Flat plates as sheet metal, shared planes, clear names, own thickness for each piece, side view of every piece | 30 spec run, `verify_results.py`, every welded sheet seen by eye |

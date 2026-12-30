@@ -2,6 +2,11 @@
 
 One entry for each upload, newest first.
 
+## 30 December 2026, third upload
+
+- `bend_room.py --die`: checks if the second bend of an offset still lies on the die
+- 3 new lessons: read the assembly first, the die seat, ask the press brake operator before drawing. 75 Python tests
+
 ## 30 December 2026, second upload
 
 - **One command, request to drawing.** `make_bracket.py` starts SOLIDWORKS itself, also when it is closed. Tested twice

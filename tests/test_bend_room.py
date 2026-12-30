@@ -33,6 +33,17 @@ class Offset(unittest.TestCase):
         self.assertIn("joggle", text)
         self.assertNotIn("joggle", br.problems(0.25, 0.25, [2, 1.2, 2], [90, 90])[0])
 
+    def test_die_seat_by_hand(self):
+        # 1.25 high, 1/4 thick, 1/8 radius: straight 1.25 - 2 x 0.375 = 0.5
+        # half allowance = pi / 4 x (0.125 + 0.44 x 0.25) = 0.18457
+        leg = br.legs_between(0.25, 0.125, [2, 1.0, 2], [90, -90])[0]
+        self.assertAlmostEqual(br.die_seat(0.25, 0.125, 0.44, leg), 0.68457, places=5)
+
+    def test_smaller_radius_leaves_more_seat(self):
+        seats = [br.die_seat(0.25, r, 0.44, br.legs_between(0.25, r, [2, 0.9, 2], [90, -90])[0])
+                 for r in (0.125, 0.2, 0.25)]
+        self.assertEqual(seats, sorted(seats, reverse=True))
+
 
 class Forms(unittest.TestCase):
     def test_every_built_example_has_room(self):
