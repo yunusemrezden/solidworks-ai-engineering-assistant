@@ -2,6 +2,15 @@
 
 One entry for each upload, newest first.
 
+## 30 December 2026, second upload
+
+- **One command, request to drawing.** `make_bracket.py` starts SOLIDWORKS itself, also when it is closed. Tested twice
+- `bend_room.py`: stops a part with two bends too close together before SOLIDWORKS starts, and says which radius would fit
+- A form with a mistake goes back to the AI with the reason, three tries at most
+- `--answer` reads the AI's answer from a file, `--no-open` leaves the drawing closed
+- B-014: an offset bracket without room for its bends. 73 Python tests
+- 13 new lessons
+
 ## 30 December 2026
 
 - Flat plates in welded assemblies are sheet metal bodies too, each with its own flat pattern and a side view with the thickness

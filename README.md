@@ -16,6 +16,7 @@ request -> AI -> form (JSON) -> engineer approves -> VBA engine -> part, STEP, f
 
 ## What's new
 
+- **30 December 2026:** one command goes from the written request to the drawing and starts SOLIDWORKS itself. Two bends that are too close together are stopped before that, with the radius that would fit.
 - **30 December 2026:** flat plates in welded assemblies are sheet metal too, the macro reads its own cut list back before it saves, and wrong values are tested on a welded assembly in SOLIDWORKS.
 - **29 December 2026:** welded assemblies of flat and bent plates, gussets with cut corners, and the other hand of a part from one form.
 - **28 December 2026:** bent brackets, trays, automatic drawings, flat pattern DXF files and a press brake estimate.
@@ -30,7 +31,7 @@ That request became [this form](specs/B-007.json), [this drawing](results/B-007.
 
 ## Results
 
-The twenty-one bracket and tray specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
+The bracket and tray specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 
 | Spec | Request | Outcome | Flat length, expected / measured (in) |
 |---|---|---|---|
@@ -47,6 +48,7 @@ The twenty-one bracket and tray specs, SOLIDWORKS 2026 SP2.1, 28 December 2026:
 | B-011 | Cover, 2 bends down and 1 up, off-centre holes | **PASS** | 11.49975 / 11.49975 |
 | B-012 | Shallow channel, 304 stainless | **PASS**, 3 bending warnings | 4.00000 / 4.00000 |
 | B-013 | Titanium, not in the material table | **REJECTED** | not built |
+| B-014 | Offset with two bends too close together | **REJECTED**, run on 30 December | not built |
 | T-001 | Tray, 4 flanges, 4 holes, corner relief and weld gap 0.1 | **PASS** | 10.56549 / 10.56549 |
 | T-002 | Tray, 3 flanges of different height, 1 slot, 1 hole | **PASS** | 11.78274 / 11.78274 |
 | T-003 | Corner guard, 2 flanges, 304 stainless | **PASS**, 1 bending warning | 5.03274 / 5.03274 |
@@ -93,7 +95,7 @@ That request became [this form](specs/W-009.json) and this drawing (cropped, bot
 | W-008 | The same bracket, right hand, made by `mirror.py` | **PASS** |
 | W-009 | Formed angle with three gussets | **PASS** |
 
-All thirty specs were run on 30 December 2026: 20 built, 2 blocked, 8 rejected, 0 mismatches in the second check. The files of this run are not in `results/` yet.
+Thirty specs were run together on 30 December 2026: 20 built, 2 blocked, 8 rejected, 0 mismatches in the second check. The files of this run are not in `results/` yet.
 
 ## How it earns trust
 
@@ -127,6 +129,12 @@ The prompt goes to the clipboard, so it works with any AI chat and needs no API 
 python tools/make_bracket.py --ai "ollama run llama3.1" "Hat bracket, ..."
 ```
 
+Two opposite bends in a low part? Ask first:
+
+```
+python tools/bend_room.py --thickness 0.25 --radius 0.25 --height 1.1
+```
+
 To run all examples, type `RunAllSpecs` in the VBA Immediate window. To check the published results:
 
 ```
@@ -134,7 +142,7 @@ python tools/verify_results.py specs results/results.csv
 python -m unittest discover tests
 ```
 
-**Status:** the macro and every result above were run in SOLIDWORKS from the VBA editor. The form check and approval in `make_bracket.py` have automated tests. Starting SOLIDWORKS from that script is new and has not been tested yet.
+**Status:** every result above was run in SOLIDWORKS. On 30 December 2026 `make_bracket.py` also ran from the written request to the finished drawing on its own, 14 seconds with SOLIDWORKS open and 17 seconds with SOLIDWORKS closed. In that test the AI answer came from a file (`--answer`). A live local model has not been tested yet.
 
 ## Sources
 

@@ -16,15 +16,17 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 |---|---|
 | Public code | GitHub `main`, 30 December 2026: code, tests, forms and notes are the same as on the computer. The macro file (`.swp`) stays on the computer |
 | Part types | L bracket, bent bracket (5 to 135 degrees, holes, countersinks, slots), tray (2 to 4 flanges, corner relief, base holes), welded assembly of flat and bent plates (90 degree bends), every plate a sheet metal body with its own flat pattern |
-| Example specs | 30. Last full run 30 December 2026, 09:11: 20 built, 2 blocked and 8 rejected, as intended |
+| Example specs | 31. Last full run 30 December 2026, 09:11, with 30 of them: 20 built, 2 blocked and 8 rejected, as intended. B-014 was run alone at 10:36 and rejected, as intended |
+| One command | Works, 30 December 2026. `make_bracket.py` started SOLIDWORKS itself, built the part and made the drawing: 14 s with SOLIDWORKS open, 17 s from closed. The AI answer came from a file and the approval was typed in advance |
 | Independent check | `verify_results.py`: 0 mismatches on that run |
-| Python tests | 65 of 65 pass, 30 December 2026 |
+| Python tests | 73 of 73 pass, 30 December 2026, also on Windows |
 | Wrong value tests | 32 of 32 caught, 30 December 2026, with the final macro. Six of them in a welded assembly (`TEST_028`) |
 | License | MIT |
 
 ## Not proven yet
 
-- Starting SOLIDWORKS from `make_bracket.py` has not been tested.
+- One command with a live AI has not been tested: no local model has filled in a form yet, and the retry after a wrong form was only tested in Python.
+- `bend_room.py` is geometry only. No press brake operator has confirmed its limit (straight metal of 2 x thickness between two bends).
 - No part has been cut, bent and measured.
 - Welded assemblies: only 90 degree bends, no tube or profile. No welded assembly has been made and measured.
 - A flat pattern that really fails has not been tested. The check for a zero flat size exists, but no test part produced one.
@@ -48,7 +50,7 @@ A written request becomes a form (JSON). An engineer approves it. A VBA macro bu
 | 7 Bend settings | Table tool done, `bend_table.py`. Not connected to the macro, the table has no shop data |
 | 8 Etched lines | Done for welded assemblies: weld lines, part name, match marks, bend marks as a question |
 
-Next open steps: tubes and profiles with a cut length list, the bend table connected to the macro.
+Next open steps: a local model that fills in the form, a photo or PDF as input, tubes and profiles with a cut length list, the bend table connected to the macro.
 
 ## Candidates
 
@@ -88,6 +90,10 @@ Next open steps: tubes and profiles with a cut length list, the bend table conne
 
 | Date | What was added | Checked by |
 |---|---|---|
+| 30 Dec 2026 | First run from a written request to the drawing without touching the screen. SOLIDWORKS stays open afterwards | Two runs in CAD, `verify_results.py` 0 mismatches |
+| 30 Dec 2026 | `bend_room.py`: two bends too close together, with the largest radius that fits. Spec B-014 | 6 Python tests, hand calculation, rejected by the macro too |
+| 30 Dec 2026 | A wrong form goes back to the AI with the reason, three tries at most. Sizes that do not work go to the engineer, not to the AI | 2 Python tests |
+| 30 Dec 2026 | 13 lessons from a job with three bent parts | Waiting for the owner |
 | 30 Dec 2026 | Flat plates as sheet metal, shared planes, clear names, own thickness for each piece, side view of every piece | 30 spec run, `verify_results.py`, every welded sheet seen by eye |
 | 30 Dec 2026 | Cut list read back, flat size check, PDF without a window, `TEST_028` | 32 of 32 wrong values caught |
 | 29 Dec 2026 | Cut corners for gussets: they fit around the bend radius, and the etched lines get shorter with them | W-009 in CAD, 2 Python tests |

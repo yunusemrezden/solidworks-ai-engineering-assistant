@@ -4,6 +4,7 @@
     python tools/make_bracket.py --ai "claude -p" "Hat bracket, ..."
     python tools/make_bracket.py --ai "ollama run llama3.1" "Hat bracket, ..."
     python tools/make_bracket.py --spec specs/B-007.json
+    python tools/make_bracket.py --answer answer.txt "Hat bracket, ..."
 
 Without --ai the prompt goes to the clipboard: paste it into any AI chat, copy
 the answer and press Enter. With --ai the prompt is sent to that command.
@@ -25,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import bend_room
 import weldment
 
 MACRO = ROOT / "macro" / "SheetMetalSpecRunner.swp"
@@ -91,6 +93,28 @@ def find_json(answer):
         return json.loads(answer[start:end + 1])
     except json.JSONDecodeError as error:
         raise SpecError(f"the answer is not valid JSON: {error}")
+
+
+def ask_until_valid(ask, prompt, request, tries=3):
+    """Ask again when the form itself is wrong, with the reason.
+
+    Only errors of the form go back to the AI. A size that does not work is a
+    question for the engineer: an AI would "repair" it by changing the size.
+    """
+    question = prompt
+    for attempt in range(1, tries + 1):
+        answer = ask(question)
+        try:
+            spec = find_json(answer)
+            spec["request"] = request
+            entries(spec)
+            return spec
+        except SpecError as error:
+            print(f"Answer {attempt} of {tries} is not a valid form: {error}")
+            if attempt == tries:
+                raise
+            question = (f"{prompt}\n---\n\nYour last answer was:\n{answer}\n\nIt was refused: {error}\n"
+                        "Correct only that. Do not change any size. Return the whole JSON object.\n")
 
 
 # ---------- checks ----------
@@ -218,6 +242,9 @@ def review(spec, ask=input):
             weldment.show(weldment.plan(spec))
         except (weldment.PlanError, KeyError, TypeError, ValueError) as error:
             raise SpecError(f"the plates do not fit: {error}")
+    room = bend_room.check(spec)
+    if room:
+        raise SpecError("the bends are too close: " + " | ".join(room))
     print(f"\n{spec['part_id']}: {spec.get('request', '')}\n")
     for name, entry, _ in entries(spec):
         mark = {"confirmed": " ", "estimated": "~", "scaled": "#", "guessed": "?"}[entry["status"]]
@@ -264,6 +291,15 @@ If Err.Number <> 0 Then
 End If
 If Err.Number <> 0 Then WScript.Echo "SOLIDWORKS did not start: " & Err.Description : WScript.Quit 1
 sw.Visible = True
+n = 0
+Do While n < 120
+  If sw.StartupProcessCompleted Then Exit Do
+  WScript.Sleep 1000
+  n = n + 1
+Loop
+Err.Clear
+' Without this SOLIDWORKS closes again when the script ends
+sw.UserControl = True
 If sw.GetDocumentCount > 0 Then WScript.Echo "Close all SOLIDWORKS documents first." : WScript.Quit 1
 ok = sw.RunMacro(WScript.Arguments(0), "modSpecRunner", "RunAllSpecs")
 If Err.Number <> 0 Then WScript.Echo "Macro error: " & Err.Description : WScript.Quit 1
@@ -304,6 +340,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("request", nargs="?", help="the part in plain words")
     parser.add_argument("--ai", metavar="COMMAND", help="command that reads the prompt and prints the answer")
+    parser.add_argument("--answer", type=Path, help="file with the AI's answer, no AI is started")
+    parser.add_argument("--no-open", action="store_true", help="do not open the finished drawing")
     parser.add_argument("--spec", type=Path, help="use an existing spec file, no AI")
     parser.add_argument("--no-cad", action="store_true", help="stop after writing the spec")
     args = parser.parse_args()
@@ -319,8 +357,12 @@ def main():
             if not request:
                 raise SpecError("no request given")
             prompt = build_prompt(request)
-            spec = find_json(ask_command(args.ai, prompt) if args.ai else ask_clipboard(prompt))
-            spec["request"] = request
+            if args.answer:
+                spec = ask_until_valid(lambda q: args.answer.read_text(encoding="utf-8"), prompt, request, 1)
+            elif args.ai:
+                spec = ask_until_valid(lambda q: ask_command(args.ai, q), prompt, request)
+            else:
+                spec = ask_until_valid(ask_clipboard, prompt, request)
             distrust(spec, request)
             if not review(spec):
                 print("Stopped. Nothing was built.")
@@ -341,7 +383,7 @@ def main():
                     print(line[2:])
         pdf = next(folder.glob("*.pdf"), None)
         print(f"Results: {folder}")
-        if pdf:
+        if pdf and not args.no_open:
             import os
             os.startfile(pdf)
         return mismatches

@@ -1,0 +1,14 @@
+{
+  "part_id": "B-014",
+  "part_type": "bent_bracket",
+  "units": "in",
+  "request": "Offset bracket, A36 steel, 1/4 thick, 1/4 inside radius, 4 wide, 1.1 high overall. Feet 2.5, middle leg 0.85, bends +90 and -90. No holes.",
+  "thickness": {"value": 0.25, "status": "confirmed", "source": "stated in request"},
+  "inside_radius": {"value": 0.25, "status": "confirmed", "source": "stated in request"},
+  "k_factor": {"value": 0.44, "status": "estimated", "source": "example value, verify with press brake data"},
+  "width": {"value": 4, "status": "confirmed", "source": "stated in request"},
+  "material": {"value": "A36", "status": "confirmed", "source": "stated in request"},
+  "legs": {"value": "2.5, 0.85, 2.5", "status": "confirmed", "source": "stated in request"},
+  "bends": {"value": "+90, -90", "status": "confirmed", "source": "stated in request"},
+  "hole_count": 0
+}

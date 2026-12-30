@@ -14,6 +14,10 @@ After every addition or change, show the owner what was added, where and why. No
 | Two views show the same item in different sizes | One view is old, copied or simplified | Two almost equal parts in the model | Report both values and the scale of each view, then ask. Do not pick one silently |
 | A note points to a detail number that is not on the sheet | The detail was copied from another job | Other details on that sheet may be wrong too | Treat it as a warning for the whole sheet |
 | A count does not match its own total | N counts holes in one place and spaces in another | One hole too many or too few | Always check that N x P = L |
+| Two opposite bends do not fit into the written height | Each bend uses thickness plus inside radius, and nobody added them up. The usual rule "inside radius = thickness" can be impossible in a low offset | The part can be drawn but not bent | Add up 2 x (thickness + radius) before modelling (`bend_room.py`). Below the height it is only possible, not easy: ask the operator about an offset (joggle) die, his smallest radius and his smallest distance between bends. Never change a written height |
+| The drawing shows a sharp inside corner and no radius | The designer drew the shape, not the bend | The flat length depends on a number that nobody gave | Treat the radius as assumed, say so, and wait for the operator before cutting |
+| The order and the drawing name different material or thickness | The order was changed later, or simplified | The part is right on one paper and wrong on the other | Show both side by side and let a person decide. If the thickness changes, keep the outside sizes and say that the inside gets smaller |
+| A slot has a position but no size | The designer knew the screw, not the reader | A scaled size looks like a written one | Scale it, mark it `scaled`, and compare it with the screw size |
 
 ## Changing a model
 
@@ -45,6 +49,9 @@ After every addition or change, show the owner what was added, where and why. No
 | The shop has no flat pattern of a flat plate | The plate was modelled as a plain solid, or shown in a normal view | A second way of working for the same material | Every part cut from sheet or plate is a sheet metal body and is shown in its flat pattern |
 | A gusset leaves a gap at the wall | A square corner would hit the bend radius, so the gusset was moved away | One side can not be welded | Move it to the wall and cut the corner |
 | All checks passed but the sheet was not usable | A visible sketch line crossed the views, and a table lost its header | The drawing looks wrong to the reader | A person looks at every sheet |
+| Nobody can read the print | The text was chosen for the screen. A 34 x 22 sheet on Letter paper shrinks to a third | A correct drawing that the shop can not use | Choose the paper first. Text height on the sheet = wanted height on paper x sheet width / paper width. 0.3 on a 34 x 22 sheet gives about 0.1 on Letter |
+| The flat pattern was not at 1:1 | The whole sheet got one scale to fill the page | The laser file has the wrong size, and the information box says so too | The flat pattern view and the sheet are always 1:1. Only folded views may have another scale, written below the view |
+| Dimension texts lie on top of each other | All texts were placed at the middle of the view | Unreadable, although every value is right | Place each text at the middle of its own dimension, and outside when it does not fit |
 
 ## SOLIDWORKS API (2026, late bound VBA)
 
@@ -52,6 +59,12 @@ After every addition or change, show the owner what was added, where and why. No
 |---|---|---|---|
 | `InsertMoveCopyBody2` returns nothing | Bodies were selected without a mark | No feature | Select the bodies with mark 1 |
 | `InsertSheetMetalBaseFlange2` returns nothing | The sketch had several separate closed profiles | No feature | Make one flange, then pattern the body |
+| `InsertSheetMetalBaseFlange2` returns nothing for a tight offset | The profile had sharp corners and two opposite bends close together. The cause inside SOLIDWORKS is not known | No feature | Draw the bend arcs in the sketch: line, arc, line, arc, line. The same part was then built, and its flat length was equal to the hand calculation |
+| The macro waits at a `Modify` window | A dimension between two sketch lines drives them, so SOLIDWORKS asks for the value | The run stops until somebody clicks | Turn off "Input dimension value" (`SetUserPreferenceToggle 10, False`) and restore it at the end |
+| A note of the template can not be deleted | It belongs to the sheet format | Two information boxes on one sheet | `EditTemplate`, select it by name with `SelectByID2`, delete, `EditSheet` |
+| A drawing is not closed by its file name | The title of an open drawing also holds the sheet name | The file stays locked and can not be replaced | `QuitDoc doc.GetTitle` |
+| A slot center has no point to dimension to | A slot has two arc centers and no middle | The dimension goes to the wrong point | Draw a small cross in the view and dimension to it |
+| The flat pattern is a mirror picture of the front view | SOLIDWORKS shows the other face | Hard to compare, and the bends read DOWN | `View.FlipView`, then compare one hole position with the front view |
 | Sheet metal thickness is on the wrong side | `ReverseThickness` has no effect on a closed profile | The part sits inside its neighbour | Change `ReverseDirection` |
 | Every point lands at 0, 0, 0 | `MathUtility.CreatePoint` got a typed array | Holes in the wrong place | Pass a Variant that holds the array |
 | New sketch points move | They snap to old geometry | Wrong position | Set `SketchManager.AddToDB = True` while drawing |

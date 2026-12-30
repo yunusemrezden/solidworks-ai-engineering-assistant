@@ -94,6 +94,25 @@ class Form(unittest.TestCase):
         with self.assertRaises(mb.SpecError):
             mb.find_json("I cannot do that")
 
+    def test_a_wrong_form_goes_back_with_the_reason(self):
+        good = spec("B-007")
+        bad = {k: v for k, v in good.items() if k != "legs"}
+        asked = []
+
+        def ai(question):
+            asked.append(question)
+            return json.dumps(bad if len(asked) == 1 else good)
+
+        self.assertEqual(mb.ask_until_valid(ai, "PROMPT", "text")["legs"], good["legs"])
+        self.assertEqual(len(asked), 2)
+        self.assertIn("legs is missing", asked[1])
+
+    def test_it_stops_after_three_answers(self):
+        asked = []
+        with self.assertRaises(mb.SpecError):
+            mb.ask_until_valid(lambda q: asked.append(q) or "sorry", "PROMPT", "text")
+        self.assertEqual(len(asked), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
